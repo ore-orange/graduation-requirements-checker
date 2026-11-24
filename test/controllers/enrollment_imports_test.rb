@@ -60,6 +60,81 @@ class EnrollmentImportsTest < ActionDispatch::IntegrationTest
     assert_select 'tr[data-status=matched]', text: /知能332 知能ロボット/
     assert_select 'tr[data-status=not_found] input[type=checkbox][disabled]:not([checked])', count: 1
     assert_select '[data-total=match]'
+    assert_select "form[action='#{register_enrollment_import_path}'] input[type=submit][value='登録する']:not([disabled])"
+  end
+
+  test '修得済みの科目は、確認画面でチェックできない' do
+    lectures = [Lecture.new(lecture_code: '617016002', name: '情報処理技術概論', credits: 2)]
+    upload(result: Result.new(year: 2026, semester: '後期', lectures: lectures, total_credits: 2))
+
+    assert_select 'tr[data-status=completed] input[type=checkbox][disabled]:not([checked])', count: 1
+    assert_select 'tr[data-status=completed]', text: /修得済みのため登録しません/
+    assert_select 'input[type=submit][disabled]'
+  end
+
+  def course_for(key) = Course.find_by!(curriculum_key: key)
+
+  def term_records(year: 2026, semester: '後期')
+    SampleStudent.student.student_courses.where(academic_year: year, semester: semester)
+  end
+
+  def register(course_keys, year: 2026, semester: '後期')
+    ids = course_keys.map { |key| course_for(key).id }
+    post register_enrollment_import_path, params: { year: year, semester: semester, course_ids: ids }
+  end
+
+  test '登録すると、その学期の履修中の科目が入れ替わり、計画表のその学期にもどる' do
+    completed = term_records.where(enrollment_status: 'completed').pluck(:id)
+    other_terms = other_term_ids
+    assert term_records.exists?(enrollment_status: %w[registered in_progress])
+
+    register(%w[machine_learning intelligent_robotics])
+
+    assert_redirected_to plan_path(term: '3-後期')
+    assert_equal '3年 後期の履修中の科目を2件登録しました。', flash[:notice]
+    current = term_records.where(enrollment_status: %w[registered in_progress])
+    expected = [course_for('machine_learning').id, course_for('intelligent_robotics').id]
+    assert_equal expected.sort, current.pluck(:course_id).sort
+    assert_equal ['registered'], current.distinct.pluck(:enrollment_status)
+    # 修得済みと、ほかの学期の記録には触らない
+    assert_equal completed, term_records.where(enrollment_status: 'completed').pluck(:id)
+    assert_equal other_terms, other_term_ids
+  end
+
+  def other_term_ids
+    (SampleStudent.student.student_courses.pluck(:id) - term_records.pluck(:id)).sort
+  end
+
+  test '将来計画にある科目は、計画から消して履修中に移す' do
+    SampleStudent.student.planned_courses.create!(course: course_for('machine_learning'), academic_year: 2027,
+                                                  semester: '前期')
+
+    register(%w[machine_learning])
+
+    assert_not SampleStudent.student.planned_courses.exists?(course: course_for('machine_learning'))
+    assert_match '将来計画にあった1件は、履修中に移しました。', flash[:notice]
+  end
+
+  test '修得済みの科目が送られてきても登録しない' do
+    register(%w[information_processing_overview machine_learning])
+
+    assert_equal '3年 後期の履修中の科目を1件登録しました。', flash[:notice]
+    assert_not term_records.exists?(course: course_for('information_processing_overview'))
+  end
+
+  test '便覧で選べない科目や、正しくない学期が送られてきても保存しない' do
+    assert_no_difference ['StudentCourse.count', 'PlannedCourse.count'] do
+      register(%w[fusion_intelligent_informatics_intelligent_robotics])
+      assert_redirected_to new_enrollment_import_path
+      assert_equal '登録する科目が選ばれていません。', flash[:alert]
+
+      register(%w[machine_learning], year: 2030)
+      assert_redirected_to new_enrollment_import_path
+      assert_match '学期が正しくありません', flash[:alert]
+
+      register(%w[machine_learning], semester: '通年')
+      assert_redirected_to new_enrollment_import_path
+    end
   end
 
   test '合計単位がPDFと合わなければ知らせる' do

@@ -2,6 +2,13 @@
 <%
   read_total = @matches.sum { |match| match.lecture.credits.to_i }
   totals_match = @result.total_credits == read_total
+  # 行ごとの状態。matched でも修得済みなら登録しない
+  rows = @matches.map do |match|
+    completed = match.status == :matched && @completed_course_ids.include?(match.course.id)
+    { match: match, status: completed ? :completed : match.status }
+  end
+  registrable = ->(row) { row[:status] == :matched && @term }
+  any_registrable = rows.any?(&registrable)
 %>
 <div class="mx-auto max-w-4xl space-y-6">
   <header>
@@ -12,6 +19,7 @@
         <span class="font-semibold"><%= @result.year %>年度 <%= @result.semester %>（<%= term_label(@term) %>）</span>の、履修中の科目として登録します。
         登録しない科目はチェックを外してください。
       </p>
+      <p class="mt-2 text-sm text-slate-500">この学期にすでにある「履修登録済み」「履修中」の科目は、ここでチェックした科目に入れ替わります。</p>
     <% else %>
       <p role="alert" class="mt-3 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900">
         このPDFは<%= @result.year %>年度 <%= @result.semester %>のものです。入学（<%= @student.admission_year %>年度）から4年の外なので、登録できません。
@@ -19,76 +27,85 @@
     <% end %>
   </header>
 
-  <section class="demo-panel space-y-4" aria-labelledby="lectures-heading">
-    <div class="flex flex-wrap items-baseline justify-between gap-2">
-      <h2 id="lectures-heading" class="text-xl font-bold text-slate-900">読み取った科目（<%= @matches.size %>件）</h2>
-      <p class="text-sm text-slate-600" data-total="<%= totals_match ? 'match' : 'mismatch' %>">
-        読み取った合計 <%= read_total %>単位 ／ PDFの合計 <%= @result.total_credits || '—' %>単位
-      </p>
-    </div>
+  <%= form_with url: register_enrollment_import_path, class: 'space-y-6' do |form| %>
+    <%= form.hidden_field :year, value: @result.year %>
+    <%= form.hidden_field :semester, value: @result.semester %>
 
-    <% unless totals_match %>
-      <p class="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-        読み取った単位の合計が、PDFの「CAP制度合計単位数」と合いません。読み取りもれがないか、PDFと見比べてください。
-      </p>
-    <% end %>
-
-    <% if @matches.empty? %>
-      <p class="rounded-lg bg-slate-50 p-4 text-slate-600">このPDFから科目を読み取れませんでした。</p>
-    <% else %>
-      <div class="overflow-x-auto">
-        <table class="w-full min-w-[40rem] text-left text-sm">
-          <thead class="border-b border-slate-300 text-slate-600">
-            <tr>
-              <th class="py-2 pr-3 w-16">登録</th>
-              <th class="pr-3">PDFの科目</th>
-              <th>計画表に入る科目</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-100">
-            <% @matches.each_with_index do |match, index| %>
-              <% lecture = match.lecture %>
-              <% registrable = match.status == :matched && @term %>
-              <tr data-status="<%= match.status %>">
-                <td class="py-3 pr-3 align-top">
-                  <%# 保存はステップ4で作る。いまはチェックの見た目だけ %>
-                  <%= check_box_tag "lectures[#{index}]", '1', registrable, disabled: !registrable,
-                                    class: 'h-4 w-4', aria: { label: "#{lecture.name || lecture.lecture_code}を登録する" } %>
-                </td>
-                <td class="py-3 pr-3 align-top">
-                  <p class="font-semibold text-slate-900"><%= lecture.name || '（科目名を読み取れませんでした）' %></p>
-                  <p class="text-xs text-slate-500">
-                    講義コード <%= lecture.lecture_code %> ・ <%= lecture.credits ? "#{lecture.credits}単位" : '単位不明' %>
-                  </p>
-                </td>
-                <td class="py-3 align-top">
-                  <% case match.status %>
-                  <% when :matched %>
-                    <% category = @courses_by_key.dig(match.course.curriculum_key, 'category') %>
-                    <p class="text-slate-900"><%= match.course.course_number %> <%= match.course.name %></p>
-                    <% if category %>
-                      <span class="mt-1 inline-block rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600"><%= category_label(category) %></span>
-                    <% end %>
-                  <% when :ambiguous %>
-                    <p class="text-amber-800">候補が複数あるため、決められませんでした。</p>
-                    <p class="text-xs text-slate-500">
-                      候補：<%= match.candidates.map { |course| "#{course.course_number} #{course.name}" }.join('／') %>
-                    </p>
-                  <% else %>
-                    <p class="text-amber-800">便覧の科目に見つかりませんでした。</p>
-                  <% end %>
-                </td>
-              </tr>
-            <% end %>
-          </tbody>
-        </table>
+    <section class="demo-panel space-y-4" aria-labelledby="lectures-heading">
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="lectures-heading" class="text-xl font-bold text-slate-900">読み取った科目（<%= @matches.size %>件）</h2>
+        <p class="text-sm text-slate-600" data-total="<%= totals_match ? 'match' : 'mismatch' %>">
+          読み取った合計 <%= read_total %>単位 ／ PDFの合計 <%= @result.total_credits || '—' %>単位
+        </p>
       </div>
-    <% end %>
-  </section>
 
-  <div class="flex flex-wrap justify-end gap-3">
-    <%= link_to '別のPDFを読み取る', new_enrollment_import_path, class: 'demo-button-secondary' %>
-    <%# 押したときの保存はステップ4で作る %>
-    <button type="button" class="demo-button opacity-50" disabled>登録する</button>
-  </div>
+      <% unless totals_match %>
+        <p class="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          読み取った単位の合計が、PDFの「CAP制度合計単位数」と合いません。読み取りもれがないか、PDFと見比べてください。
+        </p>
+      <% end %>
+
+      <% if rows.empty? %>
+        <p class="rounded-lg bg-slate-50 p-4 text-slate-600">このPDFから科目を読み取れませんでした。</p>
+      <% else %>
+        <div class="overflow-x-auto">
+          <table class="w-full min-w-[40rem] text-left text-sm">
+            <thead class="border-b border-slate-300 text-slate-600">
+              <tr>
+                <th class="py-2 pr-3 w-16">登録</th>
+                <th class="pr-3">PDFの科目</th>
+                <th>計画表に入る科目</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              <% rows.each_with_index do |row, index| %>
+                <% match = row[:match] %>
+                <% lecture = match.lecture %>
+                <% checkable = registrable.call(row) %>
+                <tr data-status="<%= row[:status] %>">
+                  <td class="py-3 pr-3 align-top">
+                    <%= check_box_tag 'course_ids[]', match.course&.id, checkable, id: "lecture_#{index}", disabled: !checkable,
+                                      class: 'h-4 w-4', aria: { label: "#{lecture.name || lecture.lecture_code}を登録する" } %>
+                  </td>
+                  <td class="py-3 pr-3 align-top">
+                    <p class="font-semibold text-slate-900"><%= lecture.name || '（科目名を読み取れませんでした）' %></p>
+                    <p class="text-xs text-slate-500">
+                      講義コード <%= lecture.lecture_code %> ・ <%= lecture.credits ? "#{lecture.credits}単位" : '単位不明' %>
+                    </p>
+                  </td>
+                  <td class="py-3 align-top">
+                    <% case row[:status] %>
+                    <% when :matched, :completed %>
+                      <% category = @courses_by_key.dig(match.course.curriculum_key, 'category') %>
+                      <p class="text-slate-900"><%= match.course.course_number %> <%= match.course.name %></p>
+                      <% if category %>
+                        <span class="mt-1 inline-block rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600"><%= category_label(category) %></span>
+                      <% end %>
+                      <% if row[:status] == :completed %>
+                        <p class="mt-1 text-amber-800">修得済みのため登録しません。</p>
+                      <% elsif @planned_course_ids.include?(match.course.id) %>
+                        <p class="mt-1 text-xs text-slate-500">将来計画から履修中に移します。</p>
+                      <% end %>
+                    <% when :ambiguous %>
+                      <p class="text-amber-800">候補が複数あるため、決められませんでした。</p>
+                      <p class="text-xs text-slate-500">
+                        候補：<%= match.candidates.map { |course| "#{course.course_number} #{course.name}" }.join('／') %>
+                      </p>
+                    <% else %>
+                      <p class="text-amber-800">便覧の科目に見つかりませんでした。</p>
+                    <% end %>
+                  </td>
+                </tr>
+              <% end %>
+            </tbody>
+          </table>
+        </div>
+      <% end %>
+    </section>
+
+    <div class="flex flex-wrap justify-end gap-3">
+      <%= link_to '別のPDFを読み取る', new_enrollment_import_path, class: 'demo-button-secondary' %>
+      <%= form.submit '登録する', class: "demo-button #{'opacity-50' unless any_registrable}", disabled: !any_registrable %>
+    </div>
+  <% end %>
 </div>
