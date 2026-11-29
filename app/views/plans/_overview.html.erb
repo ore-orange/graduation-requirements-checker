@@ -81,6 +81,7 @@
                       <%= render 'plans/overview_card', record: record %>
                     <% end %>
                     <% if selectable_in_row.any? && @open_terms.include?(term) %>
+                      <%# 追加・検索のボタンは見た目をそろえる（白地・灰色の実線、触ると藍色）。点線はカードの「まだ決まっていない」に使うので使わない %>
                       <button type="button"
                               data-action="overview-add#open"
                               data-overview-add-row-param="<%= row[:id] %>"
@@ -88,7 +89,7 @@
                               data-overview-add-term-label-param="<%= term_label(term) %>"
                               data-overview-add-button="<%= "#{row[:id]}:#{term_param(term)}" %>"
                               aria-label="<%= row[:name] %>の科目を<%= term_label(term) %>に追加"
-                              class="w-full min-h-7 rounded-md border border-dashed border-slate-300 text-[11px] font-medium text-slate-500 hover:border-indigo-300 hover:bg-indigo-50/40 hover:text-indigo-600 transition cursor-pointer">
+                              class="w-full min-h-7 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 transition cursor-pointer">
                         ＋ 追加
                       </button>
                     <% end %>
