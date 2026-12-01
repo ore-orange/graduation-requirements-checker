@@ -1,6 +1,26 @@
 # frozen_string_literal: true
 
 require 'test_helper'
+require 'capybara/selenium/driver'
+
+# Capybara 3.40.0 はテストの後片付け（reset!）で Storage.clearDataForOrigin に origin: '*' を渡して
+# 全サイトの Cookie と localStorage を消す。Chrome 158 からは '*' が「正しい URL ではない」と拒まれ、
+# テストの中身は通っても後片付けで全件エラーになる。テストが開くのはテスト用サーバーだけなので、
+# '*' の代わりにそのオリジンを渡して同じものを消す。Capybara 側で直ったら、この差し替えは消す。
+module ClearStorageForAppOrigin
+  private
+
+  def execute_cdp(cmd, params = {})
+    return super unless cmd == 'Storage.clearDataForOrigin' && params[:origin] == '*'
+
+    origin = Capybara.current_session.server&.base_url
+    # サーバーを立てていなければアプリのデータは無い。Cookie だけは全サイトぶん消しておく。
+    return super('Network.clearBrowserCookies') if origin.nil?
+
+    super(cmd, params.merge(origin: origin))
+  end
+end
+Capybara::Selenium::Driver::ChromeDriver.prepend(ClearStorageForAppOrigin)
 
 class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
   # Google Chrome は Linux arm64 版が提供されていないため、コンテナ内では Chromium を使う。
