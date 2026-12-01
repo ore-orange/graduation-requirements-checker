@@ -15,7 +15,7 @@ class DashboardTooltipTest < ApplicationSystemTestCase
     assert_no_current_path new_session_path
 
     visit root_path
-    gauge = first('[data-controller="bar-tooltip"]')
+    gauge = first('[data-controller="cursor-tooltip"]')
     assert_no_selector '[popover]:popover-open'
 
     gauge.hover
