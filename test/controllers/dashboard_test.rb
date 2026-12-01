@@ -32,6 +32,16 @@ class DashboardTest < ActionDispatch::IntegrationTest
     assert_select 'h4', text: /\A1\. /, count: 0
   end
 
+  test '判定が卒業を保証しない旨の注意書きを上部に出す' do
+    get root_path
+
+    assert_select '[data-disclaimer]', count: 1
+    assert_match(/正式な卒業認定は大学が行います/, response.body)
+    # 数字を読む前に目に入る位置に置く
+    assert_operator response.body.index('data-disclaimer'), :<,
+                    response.body.index('data-assessment="total"')
+  end
+
   test '画面名の見出しは読み上げ用だけで、本文には出さない' do
     get root_path
 

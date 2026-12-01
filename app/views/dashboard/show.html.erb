@@ -18,6 +18,8 @@
     <%# 画面名はヘッダーのタブで分かるので、見出しは読み上げ用だけ残す %>
     <h2 class="sr-only">卒業ダッシュボード</h2>
 
+    <%= render 'shared/disclaimer' %>
+
     <%# 卒業に必要な単位の合計 %>
     <section aria-labelledby="total-heading"
              class="grid gap-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:grid-cols-[minmax(0,15rem)_1fr] sm:p-6"
