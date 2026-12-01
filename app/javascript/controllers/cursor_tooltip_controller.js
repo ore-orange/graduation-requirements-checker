@@ -1,6 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 
-// ダッシュボードのゲージのツールチップ。マウスカーソルのすぐ右下に出す。
+// マウスカーソルのすぐ右下に出し、カーソルに付いて動くツールチップ。ゲージや未修得の必修の「—」で使う。
 // popover（最前面のレイヤー）に出すので、親の overflow-hidden や重なり順に隠されない。
 export default class extends Controller {
   static targets = ["tip"]

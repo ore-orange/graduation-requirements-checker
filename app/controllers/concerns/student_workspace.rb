@@ -73,6 +73,9 @@ module StudentWorkspace
     TERMS[(((academic_year - @student.admission_year) * SEMESTERS.size) + semester_index).clamp(0, TERMS.size - 1)]
   end
 
+  # 今の学年。入学年度から current_term と同じ数え方で求めるので、1〜4年に寄せる。
+  def current_grade(date = Date.current) = current_term(date)[:grade]
+
   # 履修履歴・予定の年度と学期から学期を求める。入学前・5年目以降は1年・4年に寄せる。学期が不明なら nil。
   def term_of(record)
     return unless SEMESTERS.include?(record.semester)
