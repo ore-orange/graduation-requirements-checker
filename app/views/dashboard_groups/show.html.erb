@@ -1,5 +1,5 @@
 <%= turbo_frame_tag "dashboard-group-#{@definition[:id]}" do %>
-  <% missing = find_check(@assessment.projected, @definition[:check_id])&.missing_courses.to_a %>
+  <% missing = @missing_courses %>
   <%# 狭い画面では積み、広い画面では表のように桁を揃える。横スクロールは作らない。 %>
   <% columns = 'sm:grid-cols-[minmax(0,1fr)_minmax(6rem,12rem)_auto_auto]' %>
 
@@ -16,11 +16,41 @@
                 class="m-auto w-full max-w-md rounded-2xl p-0 shadow-2xl backdrop:bg-slate-900/40">
           <div class="space-y-4 p-6">
             <h2 id="<%= heading_id %>" class="text-lg font-bold text-slate-900">未修得・未計画の必修科目</h2>
-            <ul class="divide-y divide-slate-100 rounded-lg border border-slate-200" data-missing-courses>
-              <% missing.each do |course| %>
-                <li class="px-3 py-2 text-sm text-slate-800"><%= course %></li>
-              <% end %>
-            </ul>
+            <div class="overflow-hidden rounded-lg border border-slate-200">
+              <table class="w-full text-sm" data-missing-courses>
+                <thead class="bg-slate-50 text-xs text-slate-500">
+                  <tr>
+                    <th scope="col" class="px-3 py-2 text-left font-medium">科目名</th>
+                    <th scope="col" class="px-3 py-2 text-right font-medium">対象年次</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  <% unregistered = 'この科目はアプリに登録されていません。対応する科目が含まれる授業時間配当表を読み込んでください。' %>
+                  <% missing.each do |course| %>
+                    <% known = course[:grade_years].any? %>
+                    <%# 年次が分からない行は、理由と直し方を行全体のホバーで出す。ツールチップはカーソルに付いて動く %>
+                    <%# （cursor_tooltip_controller）。表示中しか中身が出ないので、読み上げには同じ文を隠しテキストで渡す。 %>
+                    <tr<% unless known %> class="cursor-help hover:bg-slate-50" data-unregistered-grade
+                        data-controller="cursor-tooltip"
+                        data-action="mouseenter->cursor-tooltip#show mousemove->cursor-tooltip#move mouseleave->cursor-tooltip#hide"<% end %>>
+                      <td class="px-3 py-2 text-slate-800"><%= course[:name] %></td>
+                      <td class="px-3 py-2 text-right tabular-nums whitespace-nowrap text-slate-700">
+                        <% if known %>
+                          <%= course[:grade_years].join('・') %>
+                        <% else %>
+                          <span class="px-1 text-slate-400" aria-hidden="true">—</span>
+                          <span class="sr-only"><%= unregistered %></span>
+                          <%# popover は td の中に置く。tr の直下に置くと表として不正な HTML になる。 %>
+                          <span popover="manual" aria-hidden="true" data-cursor-tooltip-target="tip"
+                                class="pointer-events-none fixed inset-auto m-0 w-max max-w-64 whitespace-normal rounded-md border-0 bg-slate-900 px-2.5 py-1.5 text-left text-xs leading-relaxed font-semibold text-white shadow-md"><%= unregistered %></span>
+                        <% end %>
+                      </td>
+                    </tr>
+                  <% end %>
+                </tbody>
+              </table>
+            </div>
+            <p class="text-xs text-slate-500">対象年次は、取り込んだ授業時間配当表の受講年次です。まだ取り込んでいない科目は「—」になります。今の学年より上の科目は出しません。</p>
             <div class="flex justify-end">
               <button type="button" data-action="modal#close"
                       class="rounded-lg border border-slate-300 px-4 py-2 font-semibold text-slate-700">閉じる</button>
