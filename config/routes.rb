@@ -30,6 +30,14 @@ Rails.application.routes.draw do
   get 'plan', to: 'plans#show'
   get 'profile', to: 'profiles#show'
 
+  # 管理画面。管理者以外には404を返す（Admin::BaseController）。
+  # 利用者は画面から作ったり消したりしない。変えられるのは管理者権限だけ。
+  namespace :admin do
+    resources :users, only: %i[index show edit update]
+
+    root to: 'users#index'
+  end
+
   resources :plan_courses, only: %i[create destroy], path: 'plan/courses'
 
   resources :course_registrations, only: :index

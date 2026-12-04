@@ -33,5 +33,24 @@ class UserTest < ActiveSupport::TestCase
       @user.destroy!
     end
   end
+
+  test '管理者は既定で付かない' do
+    assert_not @user.admin?
+  end
+
+  test 'ほかに管理者がいれば剥奪できる' do
+    @user.update!(admin: true)
+    User.create!(email: 'other-admin@example.test', password: PASSWORD, admin: true)
+
+    assert @user.update(admin: false)
+  end
+
+  test '最後の管理者は剥奪できない' do
+    @user.update!(admin: true)
+
+    assert_not @user.update(admin: false)
+    assert_includes @user.errors.details[:admin], { error: :last_admin }
+    assert @user.reload.admin?
+  end
 end
 

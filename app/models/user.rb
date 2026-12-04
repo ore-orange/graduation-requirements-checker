@@ -20,6 +20,8 @@ class User < ApplicationRecord
   validates :google_uid, uniqueness: true, allow_nil: true
   # どちらの手段も持たない行は、作ってもログインできないので作らせない。
   validate :must_have_credential
+  # 管理者が0人になると、誰も管理者を付け直せなくなる。画面だけでなくここで守る。
+  validate :must_keep_another_admin, if: -> { will_save_change_to_admin?(from: true, to: false) }
 
   # Googleから返ってきた本人情報で、対応する利用者を引き当てる。無ければ作る。
   # 突き合わせはまず google_uid。メールアドレスは本人が変更できるため、
@@ -42,6 +44,16 @@ class User < ApplicationRecord
     return if password_digest.present? || google_uid.present?
 
     errors.add(:base, :no_credential)
+  end
+
+  # 2人の管理者が同時に互いを剥奪すると、どちらの検証も「相手がまだいる」と見て
+  # 0人になりうる。管理者の行を id 順にロックしてから数え、後の方を待たせる。
+  # 待たされた方はロックが解けた時点の値で数え直すので、最後の1人は剥奪できない。
+  # save はトランザクションの中で検証するため、ロックは保存が終わるまで続く。
+  def must_keep_another_admin
+    return if User.where(admin: true).order(:id).lock.ids.excluding(id).any?
+
+    errors.add(:admin, :last_admin)
   end
 end
 

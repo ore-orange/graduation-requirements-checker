@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_17_060000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_01_055052) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -30,8 +30,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_17_060000) do
     t.index ["course_id"], name: "index_course_offerings_on_course_id"
     t.index ["department_id"], name: "index_course_offerings_on_department_id"
     t.index ["year", "semester", "lecture_code"], name: "index_course_offerings_on_year_and_semester_and_lecture_code", unique: true
-    t.check_constraint "requirement_type IS NULL OR (requirement_type::text = ANY (ARRAY['必修'::character varying, '選択'::character varying]::text[]))", name: "course_offerings_requirement_type"
-    t.check_constraint "semester::text = ANY (ARRAY['前期'::character varying, '後期'::character varying]::text[])", name: "course_offerings_semester"
+    t.check_constraint "requirement_type IS NULL OR (requirement_type::text = ANY (ARRAY['必修'::character varying::text, '選択'::character varying::text]))", name: "course_offerings_requirement_type"
+    t.check_constraint "semester::text = ANY (ARRAY['前期'::character varying::text, '後期'::character varying::text])", name: "course_offerings_semester"
     t.check_constraint "year IS NULL OR year >= 1 AND year <= 9999", name: "course_offerings_year_range"
   end
 
@@ -74,7 +74,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_17_060000) do
     t.index ["student_id", "course_id"], name: "index_planned_courses_on_student_id_and_course_id", unique: true
     t.index ["student_id"], name: "index_planned_courses_on_student_id"
     t.check_constraint "academic_year >= 1 AND academic_year <= 9999", name: "planned_courses_year_range"
-    t.check_constraint "semester::text = ANY (ARRAY['前期'::character varying, '後期'::character varying]::text[])", name: "planned_courses_semester"
+    t.check_constraint "semester::text = ANY (ARRAY['前期'::character varying::text, '後期'::character varying::text])", name: "planned_courses_semester"
   end
 
   create_table "programs", force: :cascade do |t|
@@ -112,7 +112,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_17_060000) do
     t.index ["student_id"], name: "index_student_courses_on_student_id"
     t.check_constraint "academic_year >= 1 AND academic_year <= 9999", name: "student_courses_year_range"
     t.check_constraint "credits_earned >= 0::numeric", name: "student_courses_nonnegative_credits"
-    t.check_constraint "enrollment_status::text = ANY (ARRAY['completed'::character varying, 'registered'::character varying, 'in_progress'::character varying, 'failed'::character varying, 'unknown'::character varying]::text[])", name: "student_courses_enrollment_status"
+    t.check_constraint "enrollment_status::text = ANY (ARRAY['completed'::character varying::text, 'registered'::character varying::text, 'in_progress'::character varying::text, 'failed'::character varying::text, 'unknown'::character varying::text])", name: "student_courses_enrollment_status"
   end
 
   create_table "student_program_assignments", force: :cascade do |t|
@@ -174,7 +174,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_17_060000) do
     t.integer "year", null: false
     t.bigint "department_id", null: false
     t.index ["department_id"], name: "index_timetable_uploads_on_department_id"
-    t.check_constraint "semester::text = ANY (ARRAY['前期'::character varying, '後期'::character varying]::text[])", name: "timetable_uploads_semester"
+    t.check_constraint "semester::text = ANY (ARRAY['前期'::character varying::text, '後期'::character varying::text])", name: "timetable_uploads_semester"
     t.check_constraint "year >= 1 AND year <= 9999", name: "timetable_uploads_year_range"
   end
 
@@ -184,6 +184,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_17_060000) do
     t.datetime "updated_at", null: false
     t.string "password_digest"
     t.string "google_uid"
+    t.boolean "admin", default: false, null: false
     t.index "lower((email)::text)", name: "index_users_on_lower_email", unique: true
     t.index ["google_uid"], name: "index_users_on_google_uid", unique: true
   end

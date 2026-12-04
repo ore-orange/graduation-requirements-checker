@@ -21,6 +21,8 @@ ja:
         email: メールアドレス
         password: パスワード
         password_confirmation: パスワード（確認）
+        admin: 管理者
+        created_at: 登録日時
       student_program_assignment:
         assigned_at: 所属開始日
         ended_at: 所属終了日
@@ -30,6 +32,8 @@ ja:
           attributes:
             base:
               no_credential: パスワードかGoogleアカウントのどちらかが必要です
+            admin:
+              last_admin: は最後の1人なので外せません
         student:
           attributes:
             admission_year:
