@@ -1,0 +1,314 @@
+{
+  "total_credits": 124,
+  "groups": [
+    {
+      "title": "共通教育科目",
+      "required_credits": 34,
+      "columns": [
+        {
+          "name": "第一外国語",
+          "section": "基盤領域",
+          "subsection": null,
+          "required_credits": 8,
+          "alternative_credits": 12,
+          "not_counted": false,
+          "same_group": null,
+          "cap_credits": null,
+          "exclude_own_course": false,
+          "key": "column_1"
+        },
+        {
+          "name": "第二外国語",
+          "section": "基盤領域",
+          "subsection": null,
+          "required_credits": 4,
+          "alternative_credits": 0,
+          "not_counted": false,
+          "same_group": "language",
+          "cap_credits": null,
+          "exclude_own_course": false,
+          "key": "column_2"
+        },
+        {
+          "name": "データリテラシー",
+          "section": "基盤領域",
+          "subsection": null,
+          "required_credits": null,
+          "alternative_credits": null,
+          "not_counted": true,
+          "same_group": null,
+          "cap_credits": null,
+          "exclude_own_course": false,
+          "key": "column_3"
+        },
+        {
+          "name": "アカデミックスキル",
+          "section": "基盤領域",
+          "subsection": null,
+          "required_credits": 6,
+          "alternative_credits": null,
+          "not_counted": false,
+          "same_group": null,
+          "cap_credits": null,
+          "exclude_own_course": false,
+          "key": "column_4"
+        },
+        {
+          "name": "キャリア・ダイバーシティ",
+          "section": "基盤領域",
+          "subsection": null,
+          "required_credits": null,
+          "alternative_credits": null,
+          "not_counted": true,
+          "same_group": null,
+          "cap_credits": null,
+          "exclude_own_course": false,
+          "key": "column_5"
+        },
+        {
+          "name": "健康運動",
+          "section": "基盤領域",
+          "subsection": null,
+          "required_credits": 2,
+          "alternative_credits": null,
+          "not_counted": false,
+          "same_group": null,
+          "cap_credits": null,
+          "exclude_own_course": false,
+          "key": "column_6"
+        },
+        {
+          "name": "人文社会科学",
+          "section": "教養領域",
+          "subsection": "学問分野別教養",
+          "required_credits": 2,
+          "alternative_credits": null,
+          "not_counted": false,
+          "same_group": null,
+          "cap_credits": null,
+          "exclude_own_course": false,
+          "key": "column_7"
+        },
+        {
+          "name": "自然科学",
+          "section": "教養領域",
+          "subsection": "学問分野別教養",
+          "required_credits": 2,
+          "alternative_credits": null,
+          "not_counted": false,
+          "same_group": null,
+          "cap_credits": null,
+          "exclude_own_course": false,
+          "key": "column_8"
+        },
+        {
+          "name": "琉大特色・地域創生",
+          "section": "教養領域",
+          "subsection": null,
+          "required_credits": 2,
+          "alternative_credits": null,
+          "not_counted": false,
+          "same_group": null,
+          "cap_credits": null,
+          "exclude_own_course": false,
+          "key": "column_9"
+        },
+        {
+          "name": "グローバル",
+          "section": "教養領域",
+          "subsection": null,
+          "required_credits": null,
+          "alternative_credits": null,
+          "not_counted": true,
+          "same_group": null,
+          "cap_credits": null,
+          "exclude_own_course": false,
+          "key": "column_10"
+        }
+      ],
+      "frames": [
+        {
+          "columns": [
+            "人文社会科学",
+            "自然科学",
+            "琉大特色・地域創生"
+          ],
+          "required_credits": 12,
+          "text": "合計12単位以上",
+          "column_keys": [
+            "column_7",
+            "column_8",
+            "column_9"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "専門教育科目",
+      "required_credits": 90,
+      "columns": [
+        {
+          "name": "必修・工学共通",
+          "section": "必修",
+          "subsection": null,
+          "required_credits": 31,
+          "alternative_credits": null,
+          "not_counted": false,
+          "same_group": null,
+          "cap_credits": null,
+          "exclude_own_course": false,
+          "key": "column_11"
+        },
+        {
+          "name": "必修・コース専門",
+          "section": "必修",
+          "subsection": null,
+          "required_credits": 38,
+          "alternative_credits": null,
+          "not_counted": false,
+          "same_group": null,
+          "cap_credits": null,
+          "exclude_own_course": false,
+          "key": "column_12"
+        },
+        {
+          "name": "選択・工学共通",
+          "section": "選択",
+          "subsection": null,
+          "required_credits": null,
+          "alternative_credits": null,
+          "not_counted": false,
+          "same_group": null,
+          "cap_credits": null,
+          "exclude_own_course": false,
+          "key": "column_13"
+        },
+        {
+          "name": "選択・コース専門",
+          "section": "選択",
+          "subsection": null,
+          "required_credits": null,
+          "alternative_credits": null,
+          "not_counted": false,
+          "same_group": null,
+          "cap_credits": null,
+          "exclude_own_course": false,
+          "key": "column_14"
+        },
+        {
+          "name": "工学融合科目",
+          "section": "選択",
+          "subsection": null,
+          "required_credits": null,
+          "alternative_credits": null,
+          "not_counted": false,
+          "same_group": null,
+          "cap_credits": null,
+          "exclude_own_course": true,
+          "key": "column_15"
+        },
+        {
+          "name": "専門科目（自由）",
+          "section": "選択",
+          "subsection": null,
+          "required_credits": null,
+          "alternative_credits": null,
+          "not_counted": false,
+          "same_group": null,
+          "cap_credits": null,
+          "exclude_own_course": false,
+          "key": "column_16"
+        }
+      ],
+      "frames": [
+        {
+          "columns": [
+            "必修・工学共通",
+            "必修・コース専門"
+          ],
+          "required_credits": 69,
+          "text": "69単位",
+          "column_keys": [
+            "column_11",
+            "column_12"
+          ]
+        },
+        {
+          "columns": [
+            "選択・工学共通",
+            "選択・コース専門",
+            "工学融合科目"
+          ],
+          "required_credits": 14,
+          "text": "14単位以上",
+          "column_keys": [
+            "column_13",
+            "column_14",
+            "column_15"
+          ]
+        },
+        {
+          "columns": [
+            "選択・工学共通",
+            "選択・コース専門",
+            "工学融合科目",
+            "専門科目（自由）"
+          ],
+          "required_credits": 21,
+          "text": "21単位以上",
+          "column_keys": [
+            "column_13",
+            "column_14",
+            "column_15",
+            "column_16"
+          ]
+        }
+      ]
+    }
+  ],
+  "required_courses": [
+    {
+      "column": "第一外国語",
+      "column_key": "column_1",
+      "courses": [
+        "大学英語",
+        "英語講読演習中級"
+      ],
+      "alternatives": []
+    },
+    {
+      "column": "アカデミックスキル",
+      "column_key": "column_4",
+      "courses": [
+        "微分積分学STⅠ",
+        "微分積分学STⅡ"
+      ],
+      "alternatives": [
+        [
+          "微分積分学入門Ⅰ",
+          "微分積分学入門Ⅱ"
+        ]
+      ]
+    },
+    {
+      "column": "アカデミックスキル",
+      "column_key": "column_4",
+      "courses": [
+        "物理学Ⅰ"
+      ],
+      "alternatives": [
+        [
+          "物理学入門Ⅰ"
+        ]
+      ]
+    },
+    {
+      "column": "人文社会科学",
+      "column_key": "column_7",
+      "courses": [
+        "アカデミック・ライティング基礎"
+      ],
+      "alternatives": []
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+<%= render layout: 'curricula/editor', locals: { title: '卒業に必要な総単位' } do %>
+  <%= form_with url: curriculum_total_credits_path(@draft), method: :patch do %>
+    <%= render 'curricula/editor_number', label: '総単位', name: 'total_credits', value: @table['total_credits'], unit: '単位以上' %>
+    <%= render 'curricula/editor_actions' %>
+  <% end %>
+<% end %>

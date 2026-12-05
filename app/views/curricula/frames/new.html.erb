@@ -1,0 +1,5 @@
+<%= render layout: 'curricula/editor', locals: { title: "「#{@group['title']}」にまとめ枠を足す" } do %>
+  <%= form_with url: curriculum_group_frames_path(@draft, @group_index), class: 'space-y-4' do %>
+    <%= render 'curricula/frames/form' %>
+  <% end %>
+<% end %>

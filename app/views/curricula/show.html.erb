@@ -1,0 +1,58 @@
+<% content_for :title, "要件表の下書き | #{app_name}" %>
+<% content_for :wide, true %>
+<div class="space-y-6">
+  <header>
+    <%= link_to '← 便覧の取り込み', curricula_path, class: 'text-sm font-semibold text-slate-700 underline underline-offset-4' %>
+    <div class="mt-4 flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h1 class="text-3xl font-bold tracking-tight text-slate-900">要件表の下書き</h1>
+        <p class="mt-2 text-slate-700"><%= @program&.full_name || @draft.slug %> / <%= @draft.admission_year %>年度入学</p>
+      </div>
+      <%= button_to '下書きを削除する', @draft, method: :delete, class: 'text-sm font-semibold text-red-800 underline underline-offset-4',
+                    form: { data: { turbo_confirm: 'この下書きを削除します。よろしいですか?' } } %>
+    </div>
+  </header>
+
+  <%= render 'shared/flash' %>
+
+  <%# 表がまだ無ければ開いておく。表があれば、貼り直すときだけ開く(エラーのときは開いたまま)。 %>
+  <details id="paste" class="demo-panel" <%= 'open' if @draft.table.nil? || @paste_error %>>
+    <summary class="cursor-pointer text-xl font-bold text-slate-900">
+      <%= @draft.table ? '要件表のJSONを貼り直す' : '要件表のJSONを貼る' %>
+    </summary>
+    <ol class="mt-4 space-y-6">
+      <li data-controller="clipboard">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <p class="font-semibold text-slate-900">1. 依頼文をコピーする</p>
+          <button type="button" class="demo-button-secondary" data-action="clipboard#copy" data-clipboard-target="button">依頼文をコピー</button>
+        </div>
+        <textarea readonly rows="6" aria-label="依頼文" data-clipboard-target="source"
+                  class="demo-input mt-2 font-mono text-xs text-slate-700"><%= @prompt %></textarea>
+      </li>
+      <li>
+        <p class="font-semibold text-slate-900">2. ChatGPT・Claude などのAIに、便覧PDFを添付して依頼文を送る</p>
+        <p class="mt-1 text-sm text-slate-600">AIはJSON(<code>{</code> で始まり <code>}</code> で終わる文字)を返します。</p>
+      </li>
+      <li>
+        <p class="font-semibold text-slate-900">3. 返ってきたJSONを、そのまま貼って読み込む</p>
+        <%= form_with url: paste_curriculum_path(@draft), method: :patch, class: 'mt-2 space-y-3',
+                      data: ({ turbo_confirm: '画面で直した要件表は消えて、貼ったJSONの表に置き換わります。よろしいですか?' } if @draft.table_edited?) do |form| %>
+          <% if @paste_error %>
+            <p class="rounded-lg bg-rose-50 p-3 text-sm text-rose-800" role="alert"><%= @paste_error %></p>
+          <% end %>
+          <%= form.text_area :json, value: @json, rows: 8, required: true, aria: { label: '要件表のJSON' },
+                             placeholder: '{ "total_credits": …', class: 'demo-input font-mono text-xs' %>
+          <div class="flex justify-end">
+            <%= form.submit '読み込む', class: 'demo-button' %>
+          </div>
+        <% end %>
+      </li>
+    </ol>
+  </details>
+
+  <% if @draft.table %>
+    <%= render 'result' %>
+    <%# マスを押したときに、そのマスを直す窓がここに読み込まれる %>
+    <%= turbo_frame_tag 'table_editor' %>
+  <% end %>
+</div>

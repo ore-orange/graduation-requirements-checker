@@ -33,6 +33,19 @@ Rails.application.routes.draw do
   resources :plan_courses, only: %i[create destroy], path: 'plan/courses'
 
   resources :course_registrations, only: :index
+
+  # 便覧の要件表の取り込み。外のLLMに作らせたJSONを下書きに貼り、マスを押して1か所ずつ直す。
+  resources :curricula, only: %i[index create show destroy] do
+    member { patch :paste }
+    scope module: :curricula do
+      resource :total_credits, only: %i[edit update]
+      resources :groups, only: %i[edit update] do
+        resources :frames, only: %i[new create edit update destroy]
+      end
+      resources :columns, only: %i[new create edit update destroy]
+      resources :courses, only: %i[new create edit update destroy]
+    end
+  end
   resources :timetable_uploads, only: %i[create show destroy] do
     member do
       post :commit

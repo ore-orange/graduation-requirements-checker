@@ -1,0 +1,11 @@
+<%# 選ぶ形の欄(チェックボックスの代わり)。choices は [[表示, 値], ...]。 %>
+<fieldset>
+  <legend class="text-sm font-semibold text-slate-800"><%= legend %></legend>
+  <div class="mt-1 flex flex-wrap gap-4">
+    <% choices.each do |label, value| %>
+      <label class="flex items-center gap-1.5 text-sm text-slate-700">
+        <%= radio_button_tag name, value, selected.to_s == value.to_s, id: nil %><%= label %>
+      </label>
+    <% end %>
+  </div>
+</fieldset>

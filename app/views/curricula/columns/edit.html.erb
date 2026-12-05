@@ -1,0 +1,42 @@
+<% name = column_label(@column) %>
+<% if @part == 'header' %>
+  <%= render layout: 'curricula/editor', locals: { title: "列「#{name}」の名前" } do %>
+    <%= form_with url: curriculum_column_path(@draft, @column['key'], part: 'header'), method: :patch, class: 'space-y-4' do %>
+      <label class="block">
+        <span class="text-sm font-semibold text-slate-800">列の名前</span>
+        <%= text_field_tag :name, @column['name'], id: nil, required: true, class: 'demo-input mt-1' %>
+      </label>
+      <label class="block">
+        <span class="text-sm font-semibold text-slate-800">上の見出し(基盤領域・必修など)</span>
+        <%= text_field_tag :section, @column['section'], id: nil, class: 'demo-input mt-1' %>
+      </label>
+      <label class="block">
+        <span class="text-sm font-semibold text-slate-800">さらに上の見出しの下の見出し(学問分野別教養など)</span>
+        <%= text_field_tag :subsection, @column['subsection'], id: nil, class: 'demo-input mt-1' %>
+        <span class="mt-1 block text-xs text-slate-500">無ければ空のまま。</span>
+      </label>
+      <%= render 'curricula/editor_actions' %>
+    <% end %>
+    <%= button_to 'この列を消す', curriculum_column_path(@draft, @column['key']), method: :delete,
+                  class: 'mt-3 text-sm font-semibold text-rose-800 underline underline-offset-4',
+                  form: { data: { turbo_confirm: "列「#{name}」を消します。まとめ枠からも外れます。よろしいですか?" } } %>
+  <% end %>
+<% else %>
+  <%= render layout: 'curricula/editor', locals: { title: "列「#{name}」の単位数" } do %>
+    <%= form_with url: curriculum_column_path(@draft, @column['key'], part: 'credits'), method: :patch, class: 'space-y-4' do %>
+      <%= render 'curricula/editor_choice', legend: '卒業要件に', name: 'not_counted', selected: @column['not_counted'],
+                                            choices: [%w[含める false], %w[含めない true]] %>
+      <%= render 'curricula/editor_number', label: 'この列だけの単位数', name: 'required_credits', value: @column['required_credits'], unit: '単位',
+                                            hint: 'この列のマスに数字が無ければ空のまま。' %>
+      <%= render 'curricula/editor_number', label: '「又は」の単位数', name: 'alternative_credits', value: @column['alternative_credits'], unit: '単位',
+                                            hint: '「8単位(or英語12単位)」のように別の取り方があるときだけ(この例なら12)。' %>
+      <%= render 'curricula/editor_choice', legend: '同じものの中から取る', name: 'same_group', selected: @column['same_group'].to_s,
+                                            choices: [['指定なし', ''], ['同じ言語から', 'language'], ['同じコースから', 'provider']] %>
+      <%= render 'curricula/editor_number', label: '卒業単位に含める上限', name: 'cap_credits', value: @column['cap_credits'], unit: '単位まで',
+                                            hint: '上限が無ければ空のまま。' %>
+      <%= render 'curricula/editor_choice', legend: 'このコースが開く科目を', name: 'exclude_own_course', selected: @column['exclude_own_course'],
+                                            choices: [%w[数える false], %w[数えない true]] %>
+      <%= render 'curricula/editor_actions' %>
+    <% end %>
+  <% end %>
+<% end %>

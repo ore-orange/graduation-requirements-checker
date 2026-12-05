@@ -1,0 +1,10 @@
+<%= render layout: 'curricula/editor', locals: { title: "「#{@table['groups'][@group_index]&.dig('title')}」に列を足す" } do %>
+  <%= form_with url: curriculum_columns_path(@draft, group: @group_index), class: 'space-y-4' do %>
+    <label class="block">
+      <span class="text-sm font-semibold text-slate-800">列の名前</span>
+      <%= text_field_tag :name, params[:name], id: nil, required: true, class: 'demo-input mt-1' %>
+      <span class="mt-1 block text-xs text-slate-500">表の右端に足します。単位数は、足したあとに列のマスを押して入れてください。</span>
+    </label>
+    <%= render 'curricula/editor_actions' %>
+  <% end %>
+<% end %>

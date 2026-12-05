@@ -1,0 +1,11 @@
+<%= render layout: 'curricula/editor', locals: { title: '見出し' } do %>
+  <%= form_with url: curriculum_group_path(@draft, @index), method: :patch, class: 'space-y-4' do %>
+    <label class="block">
+      <span class="text-sm font-semibold text-slate-800">見出しの名前</span>
+      <%= text_field_tag :title, @group['title'], id: nil, required: true, class: 'demo-input mt-1' %>
+    </label>
+    <%= render 'curricula/editor_number', label: '右端の合計', name: 'required_credits', value: @group['required_credits'], unit: '単位以上',
+                                          hint: '便覧に合計が無ければ空のまま。' %>
+    <%= render 'curricula/editor_actions' %>
+  <% end %>
+<% end %>

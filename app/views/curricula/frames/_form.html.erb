@@ -1,0 +1,13 @@
+<%# まとめ枠の単位数と、枠に入る列。列は札で出し、押すと入ったり外れたりする。 %>
+<%= render 'curricula/editor_number', label: 'まとめ枠の単位数', name: 'required_credits', value: @frame['required_credits'], unit: '単位' %>
+<fieldset>
+  <legend class="text-sm font-semibold text-slate-800">この枠に入る列(押すと入る・外れる)</legend>
+  <div class="mt-2 flex flex-wrap gap-2">
+    <% @group['columns'].each do |column| %>
+      <label class="cursor-pointer rounded-full border border-slate-300 px-3 py-1 text-sm text-slate-700 has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-600 has-[:checked]:text-white">
+        <%= check_box_tag 'column_keys[]', column['key'], Array(@frame['column_keys']).include?(column['key']), id: nil, class: 'sr-only' %><%= column_label(column) %>
+      </label>
+    <% end %>
+  </div>
+</fieldset>
+<%= render 'curricula/editor_actions' %>

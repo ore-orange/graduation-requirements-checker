@@ -1,0 +1,16 @@
+<% choices = @table['groups'].flat_map { |group| group['columns'] }.map { |column| [column_label(column), column['key']] } %>
+<label class="block">
+  <span class="text-sm font-semibold text-slate-800">どの列の科目か</span>
+  <%= select_tag :column_key, options_for_select(choices, @course['column_key']), include_blank: '選んでください', id: nil, class: 'demo-input mt-1' %>
+</label>
+<label class="block">
+  <span class="text-sm font-semibold text-slate-800">必ず修得する科目</span>
+  <%= text_field_tag :courses, @course['courses'].join('、'), id: nil, required: true, class: 'demo-input mt-1' %>
+  <span class="mt-1 block text-xs text-slate-500">まとめて修得する科目を「、」で区切って入れます(例: 微分積分学STⅠ、微分積分学STⅡ)。</span>
+</label>
+<label class="block">
+  <span class="text-sm font-semibold text-slate-800">又は(代わりに修得できる科目)</span>
+  <%= text_field_tag :alternatives, @course['alternatives'].map { |names| names.join('、') }.join(' ／ '), id: nil, class: 'demo-input mt-1' %>
+  <span class="mt-1 block text-xs text-slate-500">無ければ空のまま。代わりの組が複数あれば「／」で区切ります。</span>
+</label>
+<%= render 'curricula/editor_actions' %>

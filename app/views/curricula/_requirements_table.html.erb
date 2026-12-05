@@ -1,0 +1,115 @@
+<%# 貼った要件表を、便覧(2025年度以降)と同じマス目で出す。PDFと1マスずつ見比べられるように。
+    列 = 単位を数える区分、横に連結したマス = まとめ枠、右端 = 見出しの合計、表の下 = 卒業に必要な総単位。
+    中見出しの無い列は、名前のマスを縦に伸ばす。どのマスも、押すとそこを直す窓が開く。 %>
+<% cell = 'border border-slate-400 p-0 text-center align-middle' %>
+<% courses = Array(table['required_courses']) %>
+<% Array(table['groups']).each_with_index do |group, group_index| %>
+  <% columns = group['columns'] %>
+  <%# 列が1つも入っていない枠は、押して直すマスが無いので出さない(判定でも使わない) %>
+  <% frames = group['frames'].each_with_index.select { |frame, _| Array(frame['column_keys']).any? } %>
+  <% has_section = columns.any? { |column| column['section'] } %>
+  <% has_subsection = columns.any? { |column| column['subsection'] } %>
+  <% marks = columns.map { |column| column_marks(column) } %>
+  <% column_courses = columns.map { |column| courses.each_with_index.select { |course, _| course['column_key'] == column['key'] } } %>
+  <% header_rows = 2 + (has_section ? 1 : 0) + (has_subsection ? 1 : 0) %>
+  <% has_courses = column_courses.any?(&:any?) %>
+  <% body_rows = 1 + frames.size + (marks.any?(&:any?) ? 1 : 0) + (has_courses ? 1 : 0) %>
+  <% header_path = ->(column) { edit_curriculum_column_path(@draft, column['key'], part: 'header') } %>
+  <% credits_path = ->(column) { edit_curriculum_column_path(@draft, column['key'], part: 'credits') } %>
+  <div class="mt-6 overflow-x-auto">
+    <table class="w-full min-w-[48rem] border-collapse text-xs text-slate-800">
+      <thead class="bg-slate-50 font-semibold">
+        <tr>
+          <th colspan="<%= columns.size %>" class="<%= cell %> text-sm"><%= editor_link(edit_curriculum_group_path(@draft, group_index), group['title']) %></th>
+          <th rowspan="<%= header_rows %>" class="<%= cell %> w-20">
+            <%= editor_link(edit_curriculum_group_path(@draft, group_index)) do %>合計<br>(単位)<% end %>
+          </th>
+        </tr>
+        <% if has_section %>
+          <tr>
+            <% columns.chunk_while { |left, right| left['section'] == right['section'] }.each do |run| %>
+              <th colspan="<%= run.size %>" class="<%= cell %>"><%= editor_link(header_path.call(run.first), run.first['section'] || ' ') %></th>
+            <% end %>
+          </tr>
+        <% end %>
+        <% if has_subsection %>
+          <tr>
+            <% columns.chunk_while { |left, right| left['subsection'] == right['subsection'] }.each do |run| %>
+              <% if run.first['subsection'] %>
+                <th colspan="<%= run.size %>" class="<%= cell %>"><%= editor_link(header_path.call(run.first), run.first['subsection']) %></th>
+              <% else %>
+                <% run.each do |column| %><th rowspan="2" class="<%= cell %>"><%= editor_link(header_path.call(column), column_label(column)) %></th><% end %>
+              <% end %>
+            <% end %>
+          </tr>
+        <% end %>
+        <tr>
+          <% columns.each do |column| %>
+            <% next if has_subsection && column['subsection'].nil? %>
+            <th class="<%= cell %>"><%= editor_link(header_path.call(column), column_label(column)) %></th>
+          <% end %>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <% columns.each do |column| %>
+            <td class="<%= cell %> <%= 'bg-slate-100 text-slate-500' if column['not_counted'] %>"><%= editor_link(credits_path.call(column), column_credits_text(column) || ' ') %></td>
+          <% end %>
+          <td rowspan="<%= body_rows %>" class="<%= cell %> text-sm font-bold">
+            <%= editor_link(edit_curriculum_group_path(@draft, group_index)) do %>
+              <%= group['required_credits'] ? safe_join([group['required_credits'], tag.br, '単位以上']) : '—' %>
+            <% end %>
+          </td>
+        </tr>
+        <% frames.each do |frame, frame_index| %>
+          <tr>
+            <% frame_runs(columns, frame).each do |member, span| %>
+              <% if member %>
+                <td colspan="<%= span %>" class="<%= cell %> font-semibold">
+                  <%= editor_link(edit_curriculum_group_frame_path(@draft, group_index, frame_index), frame_credits_text(frame)) %>
+                </td>
+              <% else %>
+                <td colspan="<%= span %>" class="<%= cell %> bg-slate-50"></td>
+              <% end %>
+            <% end %>
+          </tr>
+        <% end %>
+        <% if marks.any?(&:any?) %>
+          <tr>
+            <% columns.each_with_index do |column, index| %>
+              <td class="<%= cell %> text-slate-600"><%= editor_link(credits_path.call(column), marks[index].join('、').presence || ' ') %></td>
+            <% end %>
+          </tr>
+        <% end %>
+        <%# 指定科目の行は、この見出しに指定科目があるときだけ出す(足すときは表の下の「＋指定科目」から) %>
+        <% if has_courses %>
+          <tr>
+            <% column_courses.each do |list| %>
+              <td class="<%= cell %> text-slate-700">
+                <% list.each do |course, course_index| %>
+                  <%= editor_link(edit_curriculum_course_path(@draft, course_index), required_courses_text([course])) %>
+                <% end %>
+              </td>
+            <% end %>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+  <div class="mt-2 flex gap-2">
+    <%= link_to '＋列', new_curriculum_column_path(@draft, group: group_index), data: { turbo_frame: 'table_editor' }, class: 'demo-button-secondary text-xs' %>
+    <%= link_to '＋まとめ枠', new_curriculum_group_frame_path(@draft, group_index), data: { turbo_frame: 'table_editor' }, class: 'demo-button-secondary text-xs' %>
+    <%= link_to '＋指定科目', new_curriculum_course_path(@draft), data: { turbo_frame: 'table_editor' }, class: 'demo-button-secondary text-xs' %>
+  </div>
+<% end %>
+<p class="mt-4 text-right text-sm font-bold text-slate-900">
+  <%= link_to edit_curriculum_total_credits_path(@draft), data: { turbo_frame: 'table_editor' }, class: 'rounded px-2 py-1 hover:bg-indigo-50' do %>
+    合計 <%= table['total_credits'] ? "#{table['total_credits']}単位以上" : '(書かれていません)' %>
+  <% end %>
+</p>
+<% unplaced = courses.each_with_index.reject { |course, _| course['column_key'] } %>
+<% if unplaced.any? %>
+  <p class="mt-2 text-sm text-slate-700">どの列か分からない指定科目:
+    <% unplaced.each do |course, index| %><%= link_to required_courses_text([course]), edit_curriculum_course_path(@draft, index), data: { turbo_frame: 'table_editor' }, class: 'underline' %> <% end %>
+  </p>
+<% end %>
