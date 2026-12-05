@@ -145,11 +145,18 @@ echo "15 5 * * * grcbackup find /srv/grc-backup -name 'app_production_*.dump.age
 
 ## 9. age の鍵
 
-鍵の組は、本番VMでも転送先VMでもない端末で作る。
+鍵の組は、本番VMでも転送先VMでもない端末で作る。リポジトリのフォルダの中では作らない(誤ってコミットしないため)。
 
 ```bash
-age-keygen -o grc-backup-age.txt     # 表示される "Public key: age1..." が公開鍵
+age-keygen -pq=false -o grc-backup-age.txt   # 表示される "Public key: age1..." が公開鍵
+grep 'public key' grc-backup-age.txt         # age1 で始まり、age1pq1 ではないこと
 ```
+
+**`-pq=false` を必ず付ける。** age 1.4 以降の `age-keygen` は、何も付けないとポスト量子(PQ)の鍵(`age1pq1...`)を作る。
+本番VMの age(Ubuntu 26.04 の apt では 1.2)は PQ の鍵を扱えず、
+`age-plugin-pq: executable file not found` で暗号化に失敗する。
+apt の age が 1.3 以上になったら、PQ の鍵に作り直して `age-recipients` を差し替えてもよい
+(それまでのダンプは前の鍵で戻せる。転送先では30日で消える)。
 
 - **公開鍵**(`age1...`)だけを本番VMに置く。
 - **秘密鍵**(`grc-backup-age.txt`)は、チームで決めた保管場所(パスワード管理ツールなど)に入れる。作った端末からは消す。
@@ -159,6 +166,7 @@ age-keygen -o grc-backup-age.txt     # 表示される "Public key: age1..." が
 # 本番VMで
 sudo install -d -m 700 /etc/grc-backup
 echo 'age1...' | sudo tee /etc/grc-backup/age-recipients
+echo test | sudo age -R /etc/grc-backup/age-recipients > /dev/null && echo "暗号化できる"
 ```
 
 `/etc/grc-backup/age-recipients` があると、`grc-backup` は転送する。無ければ転送しない。
