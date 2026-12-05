@@ -1,0 +1,12 @@
+<%# 表のマスを押したときに開く窓の外枠。表の上に重ねて出す。「キャンセル」は下書きの画面の空の窓を読み込んで閉じる。 %>
+<%= turbo_frame_tag 'table_editor' do %>
+  <div class="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/30 p-4">
+    <div role="dialog" aria-modal="true" aria-labelledby="editor-title" class="w-full max-w-lg rounded-xl bg-white p-5 shadow-xl">
+      <h3 id="editor-title" class="text-base font-bold text-slate-900"><%= title %></h3>
+      <% if @error %>
+        <p class="mt-3 rounded-lg bg-rose-50 p-2 text-sm text-rose-900"><%= @error %></p>
+      <% end %>
+      <div class="mt-4"><%= yield %></div>
+    </div>
+  </div>
+<% end %>

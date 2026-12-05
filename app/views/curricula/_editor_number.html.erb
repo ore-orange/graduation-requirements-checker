@@ -1,0 +1,7 @@
+<label class="block">
+  <span class="text-sm font-semibold text-slate-800"><%= label %></span>
+  <span class="mt-1 flex items-center gap-2 text-sm text-slate-700">
+    <%= number_field_tag name, value, id: nil, min: 0, step: 'any', class: 'w-24 rounded-md border border-slate-300 px-2 py-1 text-right' %><%= unit %>
+  </span>
+  <% if local_assigns[:hint] %><span class="mt-1 block text-xs text-slate-500"><%= hint %></span><% end %>
+</label>

@@ -1,0 +1,5 @@
+<%= render layout: 'curricula/editor', locals: { title: '指定科目を足す' } do %>
+  <%= form_with url: curriculum_courses_path(@draft), class: 'space-y-4' do %>
+    <%= render 'curricula/courses/form' %>
+  <% end %>
+<% end %>

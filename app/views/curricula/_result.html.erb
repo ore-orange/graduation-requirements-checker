@@ -1,0 +1,6 @@
+<%# 貼った要件表。マスを押すと、そのマスを直す窓(table_editor)が開く。直すと、この欄ごと入れ替わる。 %>
+<section id="requirements_result" class="demo-panel" aria-labelledby="result-heading">
+  <h2 id="result-heading" class="text-xl font-bold text-slate-900">要件表</h2>
+  <p class="mt-2 text-sm text-slate-600">PDFと見比べて、違うところはそのマスを押して直してください。</p>
+  <%= render 'curricula/requirements_table', table: @draft.table %>
+</section>
