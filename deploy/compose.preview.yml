@@ -1,0 +1,48 @@
+# プレビューVM用。/opt/grc-preview/ に root 所有で置く(手動で配置する。ワークフローは配置しない)。
+# grc-preview が PR ごとに別のプロジェクト(grc-pr-<PR番号>)として起動する。
+# 変数は grc-preview が渡す。手で動かすときも grc-preview を使う。手順は docs/pr-preview.md を参照。
+services:
+  web:
+    # 本番とは別のパッケージ。本番の grc-deploy がPRのイメージを取り込めないようにするため。
+    image: ghcr.io/ore-orange/graduation-requirements-checker-preview:${IMAGE_TAG:?}
+    restart: unless-stopped
+    environment:
+      SECRET_KEY_BASE: ${SECRET_KEY_BASE:?}
+      # 本番と同じく、パスワードの入口をDB_PASSWORDの1か所にするため、ここで組み立てる。
+      DATABASE_URL: postgres://app:${DB_PASSWORD:?}@db:5432/app_production?sslmode=require
+      ALLOWED_HOSTS: ${PREVIEW_HOST:?}
+    # Caddy だけが繋ぐ。外には公開しない。
+    ports:
+      - "127.0.0.1:${WEB_PORT:?}:80"
+    # 1つのプレビューがVMを使い切らないようにする。
+    mem_limit: 1g
+    cpus: 1.0
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: app_production
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+    # 本番のDB接続はSSL必須（config/initializers/database_safety.rb）。自己署名証明書でSSLを有効にする。
+    command: >
+      postgres
+      -c ssl=on
+      -c ssl_cert_file=/certs/server.crt
+      -c ssl_key_file=/certs/server.key
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./certs:/certs:ro
+    mem_limit: 512m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d app_production"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:

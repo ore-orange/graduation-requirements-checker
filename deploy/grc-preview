@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+# プレビューVMの /usr/local/bin/grc-preview に root 所有で置くスクリプト。
+# runner ユーザー(grc-preview-runner)は sudo でこれだけを実行できる。
+# 使い方:
+#   sudo /usr/local/bin/grc-preview up   <PR番号> <コミットSHA(40桁)>
+#   sudo /usr/local/bin/grc-preview down <PR番号>
+#   sudo /usr/local/bin/grc-preview list
+#   sudo /usr/local/bin/grc-preview logs <PR番号>
+# 手順は docs/pr-preview.md を参照。
+set -euo pipefail
+
+conf=/etc/grc-preview.conf
+state_dir=/var/lib/grc-preview
+caddy_dir=/etc/caddy/previews
+app_dir=/opt/grc-preview
+
+usage() {
+  echo "usage: grc-preview up <pr> <sha> | down <pr> | list | logs <pr>" >&2
+  exit 2
+}
+
+action="${1:-}"
+pr="${2:-}"
+sha="${3:-}"
+
+case "$action" in
+  up)
+    [[ "$pr" =~ ^[1-9][0-9]{0,3}$ ]] || { echo "invalid pr" >&2; exit 2; }
+    [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "invalid sha" >&2; exit 2; }
+    ;;
+  down|logs)
+    [[ "$pr" =~ ^[1-9][0-9]{0,3}$ ]] || { echo "invalid pr" >&2; exit 2; }
+    [[ -z "$sha" ]] || usage
+    ;;
+  list)
+    [[ -z "$pr" ]] || usage
+    ;;
+  *)
+    usage
+    ;;
+esac
+
+if [[ "$action" == list ]]; then
+  find "$state_dir" -maxdepth 1 -name 'pr-*.env' -printf '%f\n' 2>/dev/null | sed 's/^pr-//; s/\.env$//' | sort -n
+  exit 0
+fi
+
+# PREVIEW_HOST / PREVIEW_USER_EMAIL / PREVIEW_USER_PASSWORD / MAX_PREVIEWS を読む。root だけが書ける。
+# shellcheck source=/dev/null
+source "$conf"
+: "${PREVIEW_HOST:?}" "${PREVIEW_USER_EMAIL:?}" "${PREVIEW_USER_PASSWORD:?}"
+max_previews="${MAX_PREVIEWS:-5}"
+
+# 公開するポートは 10000+PR番号、web コンテナのポートは 20000+PR番号(127.0.0.1 のみ)。
+public_port=$((10000 + pr))
+web_port=$((20000 + pr))
+state_file="$state_dir/pr-$pr.env"
+caddy_file="$caddy_dir/pr-$pr.caddy"
+compose=(docker compose -f "$app_dir/compose.preview.yml" --project-directory "$app_dir" -p "grc-pr-$pr")
+
+# PR ごとの秘密(SECRET_KEY_BASE / DB_PASSWORD)を読み、compose に渡す変数を揃える。
+load_state() {
+  set -a
+  # shellcheck source=/dev/null
+  source "$state_file"
+  set +a
+  export IMAGE_TAG="$1" WEB_PORT="$web_port" PREVIEW_HOST
+}
+
+if [[ "$action" == logs ]]; then
+  [[ -f "$state_file" ]] || { echo "no preview for PR #$pr" >&2; exit 1; }
+  load_state none   # logs ではイメージを使わない。compose の変数チェックを通すためだけに渡す。
+  "${compose[@]}" logs --tail=200 web db
+  exit 0
+fi
+
+# 同時実行を防ぐ。別のPRの処理中なら、終わるまで待つ。
+exec 9>/var/lock/grc-preview.lock
+flock -w 900 9 || { echo "another preview operation is still running" >&2; exit 3; }
+
+if [[ "$action" == down ]]; then
+  if [[ -f "$state_file" ]]; then
+    load_state none   # down ではイメージを使わない。compose の変数チェックを通すためだけに渡す。
+    "${compose[@]}" down -v --remove-orphans
+  fi
+  rm -f "$caddy_file" "$state_file"
+  systemctl reload caddy
+  # 使われなくなったイメージを消す。ディスクに上限があるため。
+  docker image prune -af >/dev/null
+  echo "removed preview for PR #$pr"
+  exit 0
+fi
+
+# ここから up
+install -d -m 700 "$state_dir"
+if [[ ! -f "$state_file" ]]; then
+  count=$(find "$state_dir" -maxdepth 1 -name 'pr-*.env' | wc -l)
+  if (( count >= max_previews )); then
+    echo "too many previews (${count}/${max_previews}). close other PRs or run: grc-preview down <pr>" >&2
+    exit 4
+  fi
+  # PR ごとに別の秘密を作る。DB_PASSWORD は URL に埋め込むので英数字だけにする。
+  # umask はサブシェルの中だけで変える。Caddy の設定ファイルは caddy ユーザーが読めないといけない。
+  (
+    umask 077
+    {
+      echo "SECRET_KEY_BASE=$(openssl rand -hex 64)"
+      echo "DB_PASSWORD=$(openssl rand -hex 24)"
+    } > "$state_file"
+  )
+fi
+
+load_state "$sha"
+
+"${compose[@]}" pull
+"${compose[@]}" up -d --wait db
+"${compose[@]}" run --rm web ./bin/rails db:migrate
+"${compose[@]}" run --rm web ./bin/rails master:load
+# ログイン用のユーザー。値はコマンドラインに載せず、環境変数で渡す(-e は値を書かないと呼び出し側の値を引き継ぐ)。
+export PREVIEW_USER_EMAIL PREVIEW_USER_PASSWORD
+"${compose[@]}" run --rm -e PREVIEW_USER_EMAIL -e PREVIEW_USER_PASSWORD web ./bin/rails runner '
+  user = User.find_or_initialize_by(email: ENV.fetch("PREVIEW_USER_EMAIL"))
+  user.password = ENV.fetch("PREVIEW_USER_PASSWORD")
+  user.save!
+'
+"${compose[@]}" up -d --remove-orphans
+
+install -d -m 755 "$caddy_dir"
+cat > "$caddy_file" <<EOF
+# grc-preview が書いた。PR #$pr を閉じると消える。
+https://$PREVIEW_HOST:$public_port {
+	tls internal
+	reverse_proxy 127.0.0.1:$web_port
+}
+EOF
+systemctl reload caddy
+
+for i in $(seq 1 30); do
+  if curl -fsS "http://127.0.0.1:$web_port/up" >/dev/null; then
+    echo "preview for PR #$pr: https://$PREVIEW_HOST:$public_port"
+    exit 0
+  fi
+  sleep 2
+done
+
+"${compose[@]}" logs --tail=100 web
+exit 1

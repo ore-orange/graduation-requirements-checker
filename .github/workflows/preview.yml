@@ -1,0 +1,175 @@
+name: Preview
+
+# PR ごとのプレビュー環境を、プレビューVMに立てる・消す。構成は docs/pr-preview.md を参照。
+# どちらのトリガーも、main にあるこのファイルの定義で動く(PR 側でワークフローを書き換えても効かない)。
+# そのため、このファイルの変更は main に入ってから有効になる。
+on:
+  # PR の CI が終わったら立てる(PR への push のたびに更新する)。
+  workflow_run:
+    workflows: [ CI ]
+    types: [ completed ]
+  # PR を閉じたら(マージも含む)消す。PR のコードはチェックアウトしない。
+  pull_request_target:
+    types: [ closed ]
+
+# PR の URL を通知するコメントの先頭に付ける目印。2回目以降は同じコメントを書き換える。
+env:
+  MARKER: "<!-- grc-preview -->"
+
+jobs:
+  build:
+    # 同じリポジトリの PR だけ。フォークからの PR は VM で動かさない。
+    if: >
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      pull-requests: read
+    outputs:
+      deploy: ${{ steps.pr.outputs.deploy }}
+      pr: ${{ steps.pr.outputs.number }}
+      sha: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      # CI の途中で閉じられた PR や、もう新しいコミットがある PR は立てない(古いもので上書きしない)。
+      # workflow_run.pull_requests は同じリポジトリの PR のときだけ入る。
+      - name: PR を確かめる
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.workflow_run.pull_requests[0].number }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          deploy=false
+          if [ -z "$PR" ]; then
+            echo "PR が見つからないので立てない"
+          else
+            read -r state head < <(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '"\(.state) \(.head.sha)"')
+            if [ "$state" != open ]; then
+              echo "PR #$PR は閉じられているので立てない"
+            elif [ "$head" != "$HEAD_SHA" ]; then
+              echo "PR #$PR に新しいコミットがあるので立てない(そちらの CI のあとで立てる)"
+            else
+              deploy=true
+            fi
+          fi
+          echo "deploy=$deploy" >> "$GITHUB_OUTPUT"
+          echo "number=$PR" >> "$GITHUB_OUTPUT"
+
+      - if: steps.pr.outputs.deploy == 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - if: steps.pr.outputs.deploy == 'true'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # 本番とは別のパッケージに push する。本番の grc-deploy は本番のパッケージしか取り込まない。
+      - if: steps.pr.outputs.deploy == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          tags: ghcr.io/${{ github.repository }}-preview:${{ github.event.workflow_run.head_sha }}
+
+  up:
+    needs: build
+    if: needs.build.outputs.deploy == 'true'
+    # プレビューVMの runner。--no-default-labels で登録し、grc-preview のラベルだけを持たせる。
+    # self-hosted のラベルを持たないので、本番の deploy ジョブ(runs-on: self-hosted)はここでは動かない。
+    runs-on: grc-preview
+    permissions: {}
+    concurrency:
+      group: preview-${{ needs.build.outputs.pr }}
+      cancel-in-progress: false
+    env:
+      PR: ${{ needs.build.outputs.pr }}
+      SHA: ${{ needs.build.outputs.sha }}
+    steps:
+      # runner のユーザー(grc-preview-runner)は docker/sudo グループに入れていない。
+      # sudoers で許可しているのは grc-preview だけ。compose 定義も VM 側に固定している。
+      - name: 立てる
+        run: sudo -n /usr/local/bin/grc-preview up "$PR" "$SHA"
+
+  notify-up:
+    needs: [ build, up ]
+    if: always() && needs.build.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ needs.build.outputs.pr }}
+      SHA: ${{ needs.build.outputs.sha }}
+      RESULT: ${{ needs.up.result }}
+      PREVIEW_HOST: ${{ vars.PREVIEW_HOST }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: PR にコメントする
+        run: |
+          if [ -z "$PREVIEW_HOST" ]; then
+            echo "リポジトリの変数 PREVIEW_HOST が無い(Settings > Secrets and variables > Actions > Variables)" >&2
+            exit 1
+          fi
+          if [ "$RESULT" = success ]; then
+            body="$MARKER
+          **プレビュー**: https://$PREVIEW_HOST:$((10000 + PR))
+
+          - コミット: $SHA
+          - 学内(または VPN)からだけ開けます。
+          - 証明書はプレビューVMの内部認証局のものなので、ブラウザに警告が出ます。
+          - ログイン用のメールアドレスとパスワードは、チームの共有場所を見てください。
+          - PR を閉じると消えます。"
+          else
+            body="$MARKER
+          **プレビュー**: 立てられませんでした(コミット $SHA)。[ログ]($RUN_URL)"
+          fi
+          id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments" \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(env.MARKER))) | .id" | head -n 1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" >/dev/null
+          else
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$body" >/dev/null
+          fi
+
+  down:
+    if: >
+      github.event_name == 'pull_request_target' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: grc-preview
+    permissions: {}
+    concurrency:
+      group: preview-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    env:
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - name: 消す
+        run: sudo -n /usr/local/bin/grc-preview down "$PR"
+
+  notify-down:
+    needs: down
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      # プレビューを立てたことがある PR だけ、コメントを書き換える。
+      - name: PR のコメントを書き換える
+        run: |
+          id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments" \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(env.MARKER))) | .id" | head -n 1)
+          if [ -n "$id" ]; then
+            body="$MARKER
+          **プレビュー**: PR が閉じられたので消しました。"
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" >/dev/null
+          fi

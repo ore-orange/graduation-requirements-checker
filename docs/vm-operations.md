@@ -1,7 +1,7 @@
 # 学科サーバーVMの運用手順
 
 VM の再起動、DB マイグレーション、手動デプロイなど、VM 上で行う操作のコマンドと手順をまとめる。
-構成の背景は [deploy-runner.md](deploy-runner.md)、バックアップの詳細は [db-backup.md](db-backup.md) を参照。
+構成の背景は [deploy-runner.md](deploy-runner.md)、バックアップの詳細は [db-backup.md](db-backup.md)、PR ごとのプレビュー環境は [pr-preview.md](pr-preview.md) を参照。
 
 ## 前提
 
