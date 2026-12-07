@@ -1,0 +1,4 @@
+# プレビューVMの /etc/caddy/Caddyfile に置く。
+# PR ごとの設定(/etc/caddy/previews/pr-<PR番号>.caddy)は grc-preview が書き、PR を閉じると消す。
+# 証明書は本番と同じく tls internal(Caddy 自身の認証局)。各ファイルに書いてある。
+import /etc/caddy/previews/*.caddy
