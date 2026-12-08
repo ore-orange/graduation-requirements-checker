@@ -33,12 +33,29 @@ module StudentRecordImport
     GRADE_RANGE = 171..192
 
     def initialize(xml)
-      @pages = SpanReader.pages(xml).map { |spans| without_summary(spans) }
+      @raw_pages = SpanReader.pages(xml)
+      @pages = @raw_pages.map { |spans| without_summary(spans) }
       @spans = @pages.flatten
     end
 
     # 段の位置はPDF全体でそろえる。行や区分はページの中だけで組み、ページ→段の順に区分を引き継ぐ
     def entries
+      @entries ||= build_entries
+    end
+
+    # 科目番号の形のセルがあるのに、行として組めなかった科目番号。
+    # 修得年度が様式違いで読めない行や、集計表の範囲に入ってしまった行がここに出る。
+    # 読み取れなかった行が、報告もされずに消えるのを防ぐためにある
+    def unreadable
+      numbers = @raw_pages.flat_map do |page|
+        page.select { |span| span.text.match?(COURSE_NUMBER) }.sort_by(&:y).map(&:text)
+      end
+      numbers.uniq - entries.map(&:course_number)
+    end
+
+    private
+
+    def build_entries
       carried = nil
       ranges = columns
       @pages.flat_map do |page|
@@ -49,8 +66,6 @@ module StudentRecordImport
         end
       end
     end
-
-    private
 
     # 3段目に科目があると、段のx範囲が集計表まで届くので、見出しのxとyで集計表を外す
     def without_summary(spans)

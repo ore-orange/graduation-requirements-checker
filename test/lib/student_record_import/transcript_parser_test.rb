@@ -109,6 +109,41 @@ module StudentRecordImport
       assert_equal([%w[人11 A], %w[知能203 B]], entries.map { |e| [e.course_number, e.grade] })
     end
 
+    test 'does not build a row from spans of the same column on different pages that share a height' do
+      page1 = xml(left('人11', '心の科学', '2', 'A', '2025後期', 142))
+      page2 = xml(left('人12', '歴史', '2', 'B', '2024前期', 142))
+      entries = TranscriptParser.new(page1 + page2).entries
+
+      assert_equal([['人11', 2, 'A', 2025], ['人12', 2, 'B', 2024]],
+                   entries.map { |entry| [entry.course_number, entry.credits, entry.grade, entry.academic_year] })
+    end
+
+    test 'reports a row whose term it could not read instead of dropping it' do
+      parser = TranscriptParser.new(xml(left('人11', '心の科学', '2', 'A', '2025後期', 142),
+                                        left('人12', '歴史', '2', 'A', '2025年後期', 160)))
+
+      assert_equal ['人11'], parser.entries.map(&:course_number)
+      assert_equal ['人12'], parser.unreadable
+    end
+
+    # 集計表の外にある行は落とさず、内側に入ってしまった行は読み取れなかったものとして報告する
+    test 'keeps the rows outside the summary box and reports the one it swallowed' do
+      parser = TranscriptParser.new(xml(span('単位修得状況', 553, 210),
+                                        left('人11', '心の科学', '2', 'A', '2025後期', 300),
+                                        right('知能203', 'アルゴリズム', '2', 'A', '2025前期', 300),
+                                        third('工共111', '工業数学Ⅰ', '2', 'B', '2024前期', 300)))
+
+      assert_equal %w[人11 知能203], parser.entries.map(&:course_number)
+      assert_equal ['工共111'], parser.unreadable
+    end
+
+    test 'has nothing to report when every row was read' do
+      parser = TranscriptParser.new(xml(left('人11', '心の科学', '2', 'A', '2025後期', 142)))
+
+      assert_equal ['人11'], parser.entries.map(&:course_number)
+      assert_empty parser.unreadable
+    end
+
     test 'normalize_name folds the notation differences in the transcript' do
       pairs = [%w[ソフトウエア開発演習Ⅰ ソフトウエア開発演習I], ['英語講読演習 中級', '英語講読演習　中級'],
                %w[ＴＯＥＩＣ演習 TOEIC演習], %w[AIoTメディアコンピューティング AIOTメディアコンピューティング]]
