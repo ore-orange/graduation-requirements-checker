@@ -1,0 +1,50 @@
+<% content_for :title, app_name %>
+<% content_for :full_bleed, true %>
+
+<div class="min-h-screen bg-slate-50 text-slate-800 font-sans pb-16">
+  <%= render 'shared/nav' %>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
+    <h2 class="text-base font-bold text-slate-900">成績表の取り込み結果</h2>
+
+    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs px-6 py-5 space-y-2">
+      <p class="text-sm font-bold text-slate-900">
+        <%= @result.registered %>件を登録しました<% if @result.updated.positive? %>・<%= @result.updated %>件を更新しました<% end %>
+      </p>
+      <% if @result.registered.zero? && @result.updated.zero? %>
+        <p class="text-xs text-slate-500">すでに登録済みで、変わった科目はありませんでした。</p>
+      <% end %>
+      <% if @result.removed_enrollments.positive? || @result.removed_plans.positive? %>
+        <p class="text-xs text-slate-500">
+          成績表に載っていた科目の重複した修得記録<%= @result.removed_enrollments %>件、履修予定<%= @result.removed_plans %>件を片付けました。
+        </p>
+      <% end %>
+    </div>
+
+    <% if @result.skipped.any? %>
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+        <h3 class="px-6 py-4 border-b border-slate-100 text-sm font-bold text-slate-900">登録しなかった行</h3>
+        <table class="w-full text-sm">
+          <thead class="bg-slate-50 text-xs text-slate-500">
+            <tr>
+              <th scope="col" class="px-6 py-2 text-left font-medium">科目番号</th>
+              <th scope="col" class="px-6 py-2 text-left font-medium">科目名</th>
+              <th scope="col" class="px-6 py-2 text-left font-medium">理由</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            <% @result.skipped.each do |row| %>
+              <tr>
+                <td class="px-6 py-2"><%= row[:number] %></td>
+                <td class="px-6 py-2"><%= row[:name] %></td>
+                <td class="px-6 py-2"><%= row[:reason] %></td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+    <% end %>
+
+    <%= link_to '履修計画表に戻る', plan_path, class: 'inline-flex items-center text-sm font-semibold text-indigo-700 hover:underline' %>
+  </main>
+</div>
