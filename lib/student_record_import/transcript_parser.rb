@@ -33,15 +33,20 @@ module StudentRecordImport
     GRADE_RANGE = 171..192
 
     def initialize(xml)
-      @spans = without_summary(SpanReader.pages(xml).flatten)
+      @pages = SpanReader.pages(xml).map { |spans| without_summary(spans) }
+      @spans = @pages.flatten
     end
 
+    # 段の位置はPDF全体でそろえる。行や区分はページの中だけで組み、ページ→段の順に区分を引き継ぐ
     def entries
       carried = nil
-      columns.flat_map do |column|
-        found = column_entries(column, carried)
-        carried = found.last&.category || carried
-        found
+      ranges = columns
+      @pages.flat_map do |page|
+        ranges.flat_map do |range|
+          found = column_entries(page, range, carried)
+          carried = found.last&.category || carried
+          found
+        end
       end
     end
 
@@ -71,8 +76,8 @@ module StudentRecordImport
     end
 
     # 段の先頭の科目は、前の段の最後の区分の続きなので、区分の見出しが無ければ引き継ぐ
-    def column_entries(range, carried)
-      spans = @spans.select { |span| range.cover?(span.x) }
+    def column_entries(page, range, carried)
+      spans = page.select { |span| range.cover?(span.x) }
       categories = spans.select { |span| span.text.match?(CATEGORY) }
       spans.select { |span| span.text.match?(COURSE_NUMBER) }.sort_by(&:y).filter_map do |number|
         build_entry(number, row_of(spans, number), category_above(categories, number) || carried)

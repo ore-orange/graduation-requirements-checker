@@ -90,6 +90,25 @@ module StudentRecordImport
       assert_equal [2, 'B'], [entry.credits, entry.grade]
     end
 
+    test 'applies the summary heading only to its own page' do
+      page1 = xml(left('人11', '心の科学', '2', 'A', '2025後期', 142), span('単位修得状況', 553, 210))
+      page2 = xml(third('工共111', '工業数学Ⅰ', '2', 'B', '2024前期', 300),
+                  left('人12', '歴史', '2', 'A', '2025後期', 300))
+      entries = TranscriptParser.new(page1 + page2).entries
+
+      assert_equal %w[人11 人12 工共111], entries.map(&:course_number).sort
+      assert_equal 'B', entries.find { |e| e.course_number == '工共111' }.grade
+      assert_equal [2, 2, 2], entries.map(&:credits)
+    end
+
+    test 'does not build a row from spans of different pages that share a height' do
+      page1 = xml(left('人11', '心の科学', '2', 'A', '2025後期', 142))
+      page2 = xml(right('知能203', 'アルゴリズム', '2', 'B', '2025前期', 142))
+      entries = TranscriptParser.new(page1 + page2).entries
+
+      assert_equal([%w[人11 A], %w[知能203 B]], entries.map { |e| [e.course_number, e.grade] })
+    end
+
     test 'normalize_name folds the notation differences in the transcript' do
       pairs = [%w[ソフトウエア開発演習Ⅰ ソフトウエア開発演習I], ['英語講読演習 中級', '英語講読演習　中級'],
                %w[ＴＯＥＩＣ演習 TOEIC演習], %w[AIoTメディアコンピューティング AIOTメディアコンピューティング]]
