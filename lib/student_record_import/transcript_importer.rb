@@ -6,21 +6,27 @@ module StudentRecordImport
   # 成績表の行を学生の便覧で引き、修得した科目として student_courses に登録する。
   # 照合は科目番号だけで行う（科目名は照合に使わない）。courses には書き込まない。
   class TranscriptImporter
-    Result = Struct.new(:registered, :updated, :removed_enrollments, :removed_plans, :skipped, keyword_init: true)
+    # registered / updated は登録・更新した行数、removed_* は片付けた行数。
+    # skipped は登録しなかった行、flagged は登録したうえで人に確かめてほしい行（どちらも番号・科目名・理由）。
+    Result = Struct.new(:registered, :updated, :removed_enrollments, :removed_plans, :skipped, :flagged,
+                        keyword_init: true)
 
     PASSING_GRADES = %w[A B C D P R].freeze
     FAILING_GRADE = 'F'
     # 成績表を正本とするとき、置き換えてよい履修状況。failed と unknown は触らない。
     REPLACEABLE_STATUSES = %w[completed registered in_progress].freeze
+    UNREADABLE_REASON = '行を読み取れなかったので登録していません'
 
-    def initialize(entries, student:, curriculum:)
+    def initialize(entries, student:, curriculum:, unreadable: [])
       @entries = entries
+      @unreadable = unreadable
       @student = student
       @curriculum_courses = curriculum.fetch('courses').index_by { |course| course.fetch('number') }
     end
 
     def call
-      @result = Result.new(registered: 0, updated: 0, removed_enrollments: 0, removed_plans: 0, skipped: [])
+      @result = Result.new(registered: 0, updated: 0, removed_enrollments: 0, removed_plans: 0, skipped: [],
+                           flagged: [])
       @touched_ids = []
       @courses = []
 
@@ -28,6 +34,7 @@ module StudentRecordImport
         @entries.each { |entry| import_entry(entry) }
         clean_up
       end
+      @unreadable.each { |number| @result.skipped << { number: number, name: nil, reason: UNREADABLE_REASON } }
       @result
     end
 
@@ -47,7 +54,7 @@ module StudentRecordImport
       return skip(entry, reason) if reason
 
       register(entry, course, curriculum_course.fetch('credits'))
-      skip(entry, name_message(entry, curriculum_course)) if name_differs?(entry, curriculum_course)
+      flag(entry, name_message(entry, curriculum_course)) if name_differs?(entry, curriculum_course)
     end
 
     def grade_problem(entry)
@@ -106,8 +113,18 @@ module StudentRecordImport
       end
     end
 
+    # 登録しなかった行
     def skip(entry, reason)
-      @result.skipped << { number: entry.course_number, name: entry.name, reason: reason }
+      @result.skipped << row_of(entry, reason)
+    end
+
+    # 登録はしたが、人に確かめてほしい行
+    def flag(entry, reason)
+      @result.flagged << row_of(entry, reason)
+    end
+
+    def row_of(entry, reason)
+      { number: entry.course_number, name: entry.name, reason: reason }
     end
   end
 end

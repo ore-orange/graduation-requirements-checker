@@ -30,8 +30,8 @@ module StudentRecordImport
                                   academic_year: Integer(year), semester: semester)
     end
 
-    def import(rows)
-      TranscriptImporter.new(rows, student: @student, curriculum: @curriculum).call
+    def import(rows, unreadable: [])
+      TranscriptImporter.new(rows, student: @student, curriculum: @curriculum, unreadable: unreadable).call
     end
 
     test 'registers a passing row as completed with the credits from the curriculum' do
@@ -105,11 +105,31 @@ module StudentRecordImport
       assert_equal 1, @student.student_courses.count
     end
 
-    test 'registers a row whose name differs from the curriculum, and reports it' do
+    test 'does not register a row whose grade is blank' do
+      result = import([row(number: '知能203', grade: nil)])
+
+      assert_equal 0, result.registered
+      assert_equal '評価を読み取れませんでした', result.skipped.sole[:reason]
+      assert_empty @student.student_courses
+    end
+
+    # 登録したうえで報告する行は flagged に入れる。skipped は登録しなかった行だけ
+    test 'registers a row whose name differs from the curriculum, and reports it apart from the skipped rows' do
       result = import([row(number: '知能212', name: 'ソフトウエア開発演習')])
 
       assert_equal 1, result.registered
-      assert_match(/科目名/, result.skipped.sole[:reason])
+      assert_match(/科目名/, result.flagged.sole[:reason])
+      assert_empty result.skipped
+    end
+
+    # 科目番号の形は読めたのに行を組めなかったものは、登録しないが報告する
+    test 'reports a row the parser could not read at all' do
+      result = import([row(number: '知能203')], unreadable: %w[人11])
+
+      assert_equal 1, result.registered
+      assert_equal ['人11'], result.skipped.pluck(:number)
+      assert_match(/読み取れ/, result.skipped.sole[:reason])
+      assert_nil result.skipped.sole[:name]
     end
 
     test 'keeps the passing attempt when the same number appears twice' do
@@ -158,15 +178,18 @@ module StudentRecordImport
       assert_equal 1, result.removed_enrollments
     end
 
-    test 'leaves failed and unknown rows alone' do
-      other = @student.student_courses.create!(course: course_for('知能204'), academic_year: 2024,
-                                               semester: '前期', enrollment_status: 'unknown')
+    # どちらの行も取り込みが登録する科目（知能203）の上に置く。別の科目に置くと、
+    # REPLACEABLE_STATUSES に failed や unknown を足す回帰をこのテストが通してしまう
+    test 'leaves failed and unknown rows of a course it registered alone' do
+      unknown = @student.student_courses.create!(course: course_for('知能203'), academic_year: 2024,
+                                                 semester: '後期', enrollment_status: 'unknown')
       failed = @student.student_courses.create!(course: course_for('知能203'), academic_year: 2024,
                                                 semester: '前期', enrollment_status: 'failed')
-      import([row(number: '知能203')])
+      import([row(number: '知能203', year: '2025', semester: '前期')])
 
-      assert StudentCourse.exists?(other.id)
+      assert StudentCourse.exists?(unknown.id)
       assert StudentCourse.exists?(failed.id)
+      assert_equal %w[completed failed unknown], @student.student_courses.reload.pluck(:enrollment_status).sort
     end
 
     test 'removes the plan for a course it registered' do
