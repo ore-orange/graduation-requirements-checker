@@ -49,6 +49,14 @@ module EnrollmentTimetable
       assert_equal 'ヒューマンコンピュータインタラクション', parse(heading + wrapped).lectures.first.name
     end
 
+    test 'counts a lecture held twice a week once' do
+      monday = cell(code: '617027002', name: '機械学習', left: 35)
+      thursday = cell(code: '617027002', name: '機械学習', left: 419)
+      lectures = parse(heading + monday + thursday).lectures
+
+      assert_equal [PdfParser::Lecture.new(lecture_code: '617027002', name: '機械学習', credits: 2)], lectures
+    end
+
     test 'keeps each lecture to its own cell when cells sit side by side' do
       left = cell(code: '617016002', name: '情報処理技術概論', left: 35, top: 283, credits: '1単位')
       right = cell(code: '610014072', name: 'エンジニアリングデザイン演習 7組', left: 163, top: 283)

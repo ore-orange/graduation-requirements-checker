@@ -45,10 +45,11 @@ module EnrollmentTimetable
       @pages = xml.split('<page>').drop(1).map { |page| page_spans(page) }
     end
 
+    # 週に2回ある講義は2つのマスに載るが、講義コードは同じなので1つにまとめる
     def result
       year, semester = term
-      Result.new(year:, semester:, lectures: @pages.flat_map { |spans| page_lectures(spans) },
-                 total_credits: total_credits)
+      lectures = @pages.flat_map { |spans| page_lectures(spans) }.uniq(&:lecture_code)
+      Result.new(year:, semester:, lectures:, total_credits:)
     end
 
     private
