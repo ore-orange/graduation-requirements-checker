@@ -10,7 +10,8 @@
   <div id="transcript-import-box" class="hidden w-full max-w-md bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4">
     <%= form_with url: transcript_import_path, multipart: true, class: 'space-y-3', data: { turbo: false } do |form| %>
       <p class="text-xs text-slate-600">成績表のPDFを選ぶと、修得した科目を単位として登録します。</p>
-      <%= form.file_field :pdf, accept: 'application/pdf', required: true, class: 'block w-full text-xs text-slate-600' %>
+      <%= form.file_field :pdf, accept: 'application/pdf', required: true, aria: { label: '成績表のPDF' },
+                                class: 'block w-full text-xs text-slate-600' %>
       <%= form.submit '取り込む', class: 'px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 cursor-pointer' %>
     <% end %>
   </div>
