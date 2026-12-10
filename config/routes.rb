@@ -32,6 +32,9 @@ Rails.application.routes.draw do
 
   resources :plan_courses, only: %i[create destroy], path: 'plan/courses'
 
+  # 成績表PDFから修得単位を取り込む。結果は POST の応答として描く
+  resource :transcript_import, only: :create
+
   resources :course_registrations, only: :index
   resources :timetable_uploads, only: %i[create show destroy] do
     member do

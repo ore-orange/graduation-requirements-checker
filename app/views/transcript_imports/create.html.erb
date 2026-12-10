@@ -1,0 +1,39 @@
+<% content_for :title, app_name %>
+<% content_for :full_bleed, true %>
+
+<div class="min-h-screen bg-slate-50 text-slate-800 font-sans pb-16">
+  <%= render 'shared/nav' %>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
+    <h2 class="text-base font-bold text-slate-900">成績表の取り込み結果</h2>
+
+    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs px-6 py-5 space-y-2">
+      <p class="text-sm font-bold text-slate-900">
+        <%= @result.registered %>件を登録しました<% if @result.updated.positive? %>・<%= @result.updated %>件を更新しました<% end %>
+      </p>
+      <%# 除外した行があるなら「登録済み」ではない。登録0・更新0でも、この一文は出さない %>
+      <% if @result.registered.zero? && @result.updated.zero? && @result.skipped.empty? %>
+        <p class="text-xs text-slate-500">すでに登録済みで、変わった科目はありませんでした。</p>
+      <% end %>
+      <%# 0件の側は書かない。別の年度・学期の履修中の記録も消すので「修得記録」とは書かない %>
+      <% cleaned = [] %>
+      <% cleaned << "古い履修記録#{@result.removed_enrollments}件" if @result.removed_enrollments.positive? %>
+      <% cleaned << "履修予定#{@result.removed_plans}件" if @result.removed_plans.positive? %>
+      <% if cleaned.any? %>
+        <p class="text-xs text-slate-500">
+          成績表に載っていた科目の<%= cleaned.join('、') %>を片付けました。
+        </p>
+      <% end %>
+    </div>
+
+    <% if @result.skipped.any? %>
+      <%= render 'rows', title: '登録しなかった行', rows: @result.skipped %>
+    <% end %>
+
+    <% if @result.flagged.any? %>
+      <%= render 'rows', title: '登録したが、内容を確かめてほしい行', rows: @result.flagged %>
+    <% end %>
+
+    <%= link_to '履修計画表に戻る', plan_path, class: 'inline-flex items-center text-sm font-semibold text-indigo-700 hover:underline' %>
+  </main>
+</div>

@@ -22,7 +22,7 @@
     %>
 
     <!-- 便覧カタログ（右側のパネル）を開け閉めするボタン。開いているかどうかは URL の pane で持つ -->
-    <div class="flex justify-end">
+    <div class="flex justify-end items-start gap-2">
       <% pane_button_class = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold transition' %>
       <% if @catalogue_open %>
         <%= link_to plan_path(**@plan_page_params),
@@ -37,6 +37,7 @@
           便覧から探す
         <% end %>
       <% end %>
+      <%= render 'plans/transcript_import_box', pane_button_class: pane_button_class %>
     </div>
 
     <!-- 学期の切り替え（せまい画面ではボタンの列だけ横にスクロール） -->
@@ -99,6 +100,16 @@
 </div>
 
 <script>
+  function toggleTranscriptImportBox() {
+    const box = document.getElementById('transcript-import-box');
+    const trigger = document.getElementById('transcript-import-trigger');
+    if (!box || !trigger) return;
+
+    const willOpen = box.classList.contains('hidden');
+    box.classList.toggle('hidden', !willOpen);
+    trigger.setAttribute('aria-expanded', String(willOpen));
+  }
+
   function toggleRowAddBox(rowId) {
     const box = document.getElementById('add-box-' + rowId);
     const trigger = document.getElementById('add-trigger-' + rowId);

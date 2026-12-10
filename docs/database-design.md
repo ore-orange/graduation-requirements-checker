@@ -58,6 +58,7 @@ erDiagram
   実データ入手後、科目IDに紐づく識別子履歴を追加できる。
 - 再履修は別のstudent_courses行。student/course/year/semesterも一意にはしない。
   同じ年度・学期の複数履修も許容し、重複入力防止は将来の入力画面で扱う。
+  成績表の取り込みは、成績表に載っている科目については成績表を正本とし、同じ科目の古いcompleted行（とregistered・in_progress行）を片付ける。failed・unknown行は触らない。
 - creditsは参考値、credits_earnedはその履修で実際に得た単位。
   マスタ更新は過去のcredits_earnedを書き換えない。
   NULL（未確定）と0（単位取得なし）を区別する。
