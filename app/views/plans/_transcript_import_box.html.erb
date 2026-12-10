@@ -4,15 +4,30 @@
   <button type="button" id="transcript-import-trigger" onclick="toggleTranscriptImportBox()"
           aria-expanded="false" aria-controls="transcript-import-box"
           class="<%= pane_button_class %> bg-white border-indigo-200 text-indigo-700 hover:bg-indigo-50 cursor-pointer">
-    成績表から取り込む
+    成績表読み取り
   </button>
 
   <div id="transcript-import-box" class="hidden w-full max-w-md bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4">
-    <%= form_with url: transcript_import_path, multipart: true, class: 'space-y-3', data: { turbo: false } do |form| %>
+    <%= form_with url: transcript_import_path, multipart: true, class: 'space-y-3',
+                  data: { controller: 'dropzone', turbo: false } do |form| %>
       <p class="text-xs text-slate-600">成績表のPDFを選ぶと、修得した科目を単位として登録します。</p>
-      <%= form.file_field :pdf, accept: 'application/pdf', required: true, aria: { label: '成績表のPDF' },
-                                class: 'block w-full text-xs text-slate-600' %>
-      <%= form.submit '取り込む', class: 'px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 cursor-pointer' %>
+
+      <%# ファイル選択は講義登録のアップロードと同じ作りにする。ドラッグ&ドロップとボタンのどちらでも選べ、選んだファイル名を出す %>
+      <div data-dropzone-target="zone"
+           data-action="dragover->dropzone#dragOver dragleave->dropzone#dragLeave drop->dropzone#drop"
+           class="rounded-xl border-2 border-dashed border-slate-300 p-5 text-center">
+        <p class="text-xs text-slate-600">ここにPDFをドラッグ&ドロップ、または</p>
+        <button type="button" data-action="dropzone#choose"
+                class="mt-2 rounded-lg border border-slate-400 px-4 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer">PDFを選ぶ</button>
+        <p data-dropzone-target="name" class="mt-2 text-xs text-slate-700">ファイルが選ばれていません</p>
+        <%= form.file_field :pdf, accept: 'application/pdf', required: true, class: 'sr-only', tabindex: '-1',
+                            aria: { label: '成績表のPDF' },
+                            data: { dropzone_target: 'input', action: 'change->dropzone#changed' } %>
+      </div>
+
+      <div class="flex justify-end">
+        <%= form.submit '取り込む', class: 'px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 cursor-pointer' %>
+      </div>
     <% end %>
   </div>
 </div>

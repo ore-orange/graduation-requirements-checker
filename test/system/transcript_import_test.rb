@@ -23,11 +23,14 @@ class TranscriptImportTest < ApplicationSystemTestCase
     assert_no_current_path new_session_path
 
     visit plan_path
-    click_on '成績表から取り込む'
+    click_on '成績表読み取り'
 
     # 日本語フォントの無い環境では成績表PDFを作れないので、PDFの読み取りだけ差し替える（サーバーも同じプロセス）
     TimetableImport::PdfParser.stub(:extract_xml, transcript_xml) do
-      attach_file 'pdf', Rails.root.join('test/fixtures/files/transcript.pdf')
+      # 入力欄は講義登録と同じく sr-only なので、Capybara に一時的に見せて選ばせる
+      attach_file 'pdf', Rails.root.join('test/fixtures/files/transcript.pdf'), make_visible: true
+      # 選んだファイル名が出ることで、ドラッグ&ドロップ欄の配線も確かめられる
+      assert_text 'transcript.pdf'
       click_on '取り込む'
       assert_text '成績表の取り込み結果'
       assert_text '1件を登録しました'
