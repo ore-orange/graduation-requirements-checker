@@ -48,28 +48,67 @@ class EnrollmentImportsTest < ActionDispatch::IntegrationTest
     assert_select "form[action='#{enrollment_import_path}'] input[type=file][accept='application/pdf']"
   end
 
-  test 'PDFを送ると、決まった科目にチェックが入った確認画面が出て、まだ何も保存しない' do
+  test 'PDFを送ると、登録する科目が並んだ確認画面が出て、まだ何も保存しない' do
     assert_no_difference ['StudentCourse.count', 'PlannedCourse.count'] do
       upload
     end
 
     assert_response :success
     assert_select 'h1', '読み取った内容の確認'
-    assert_select 'header', text: /2026年度 後期（3年 後期）/
-    assert_select 'tr[data-status=matched] input[type=checkbox][checked]:not([disabled])', count: 2
-    assert_select 'tr[data-status=matched]', text: /知能332 知能ロボット/
-    assert_select 'tr[data-status=not_found] input[type=checkbox][disabled]:not([checked])', count: 1
-    assert_select '[data-total=match]'
+    assert_select 'h2', '3年 後期に登録する科目'
+    assert_select '[data-enrollment-form-target=summary]', '2件・4単位'
+    assert_select 'li[data-status=matched] button', text: '変更', count: 2
+    assert_select 'li[data-status=matched] [data-enrollment-row-target=name]', text: '知能326 機械学習'
+    assert_select 'button', text: 'キャンセル', count: 3
+    # 合計単位が合っているときは、PDFと見比べてとは言わない
+    assert_select '[data-total=mismatch]', count: 0
     assert_select "form[action='#{register_enrollment_import_path}'] input[type=submit][value='登録する']:not([disabled])"
   end
 
-  test '修得済みの科目は、確認画面でチェックできない' do
+  test '決まった科目だけが、はじめから登録する行になっている' do
+    upload
+
+    registered = css_select('input[name$="[register]"]:not([disabled])')
+    assert_equal ['rows[0][register]', 'rows[1][register]'], registered.pluck('name')
+    assert_select "input[name='rows[0][course_id]'][value='#{course_for('machine_learning').id}']"
+  end
+
+  test '便覧に見つからない科目は、PDFの名前を出して選ばせる' do
+    upload
+
+    assert_select 'li[data-status=not_found]', text: /「便覧にない科目」.*便覧に見つかりませんでした/m
+    assert_select 'li[data-status=not_found] button', text: '科目を選ぶ'
+    assert_select 'li[data-status=not_found] input[list=course-choices]'
+    assert_select 'datalist#course-choices option[value=?]', '知能326 機械学習'
+    # 修得済みの科目は登録できないので、候補に出さない
+    assert_select 'datalist#course-choices option[value*=?]', '情報処理技術概論', count: 0
+  end
+
+  test '修得済みの科目は、登録しないと出して変更もさせない' do
     lectures = [Lecture.new(lecture_code: '617016002', name: '情報処理技術概論', credits: 2)]
     upload(result: Result.new(year: 2026, semester: '後期', lectures: lectures, total_credits: 2))
 
-    assert_select 'tr[data-status=completed] input[type=checkbox][disabled]:not([checked])', count: 1
-    assert_select 'tr[data-status=completed]', text: /修得済みのため登録しません/
+    assert_select 'li[data-status=completed]', text: /修得済みのため登録しません/
+    assert_select 'li[data-status=completed] button, li[data-status=completed] input', count: 0
     assert_select 'input[type=submit][disabled]'
+  end
+
+  test '候補が複数の科目は、候補だけの選択欄から選べる' do
+    lectures = [Lecture.new(lecture_code: '618001001', name: '電気電子工学基礎', credits: 2)]
+    upload(result: Result.new(year: 2026, semester: '後期', lectures: lectures, total_credits: 2))
+
+    assert_select 'li[data-status=ambiguous] input[name$="[register]"][disabled]', count: 1
+    # 「科目を選んでください」と候補2つ
+    assert_select 'li[data-status=ambiguous] select option', count: 3
+  end
+
+  test '名前の違う科目に決まったときは、PDFの名前も出す' do
+    CourseOffering.create!(course: course_for('machine_learning'), year: 2026, semester: '後期',
+                           lecture_code: '617099999')
+    lectures = [Lecture.new(lecture_code: '617099999', name: 'べつの名前', credits: 2)]
+    upload(result: Result.new(year: 2026, semester: '後期', lectures: lectures, total_credits: 2))
+
+    assert_select 'li[data-status=matched]', text: /知能326 機械学習.*PDFでは「べつの名前」/m
   end
 
   def course_for(key) = Course.find_by!(curriculum_key: key)
@@ -78,9 +117,58 @@ class EnrollmentImportsTest < ActionDispatch::IntegrationTest
     SampleStudent.student.student_courses.where(academic_year: year, semester: semester)
   end
 
-  def register(course_keys, year: 2026, semester: '後期')
-    ids = course_keys.map { |key| course_for(key).id }
-    post register_enrollment_import_path, params: { year: year, semester: semester, course_ids: ids }
+  # 確認画面から送る形。rows[行番号][register / course_id / course_text]
+  def register_rows(rows, year: 2026, semester: '後期')
+    indexed = rows.each_with_index.to_h { |row, index| [index.to_s, row] }
+    post register_enrollment_import_path, params: { year: year, semester: semester, rows: indexed }
+  end
+
+  def register(course_keys, **)
+    register_rows(course_keys.map { |key| { register: '1', course_id: course_for(key).id } }, **)
+  end
+
+  test '候補から選んだ科目や、打ち込んだ科目で登録できる' do
+    fundamentals = course_for('fusion_electrical_electrical_electronics_fundamentals')
+    register_rows([
+                    { register: '1', course_id: fundamentals.id },
+                    { register: '1', course_text: '知能326 機械学習' },
+                    # 自動で決まった科目を、別の科目に選び直した行
+                    { register: '1', course_id: course_for('network_security').id, course_text: '知能ロボット' }
+                  ])
+
+    assert_equal '3年 後期の履修中の科目を3件登録しました。', flash[:notice]
+    expected = [fundamentals, course_for('machine_learning'), course_for('intelligent_robotics')].map(&:id)
+    assert_equal expected.sort, term_records.where(enrollment_status: 'registered').pluck(:course_id).sort
+  end
+
+  test '削除した行は登録せず、分からない科目は登録しないで知らせる' do
+    register_rows([
+                    { register: '1', course_text: '便覧にない科目' },
+                    { course_id: course_for('machine_learning').id },
+                    { register: '1', course_id: course_for('intelligent_robotics').id }
+                  ])
+
+    assert_equal '3年 後期の履修中の科目を1件登録しました。1件は科目が分からなかったため、登録しませんでした。', flash[:notice]
+    registered = term_records.where(enrollment_status: 'registered').pluck(:course_id)
+    assert_equal [course_for('intelligent_robotics').id], registered
+  end
+
+  test '同じ科目を2行で選んでも1件として登録する' do
+    register_rows([
+                    { register: '1', course_id: course_for('machine_learning').id },
+                    { register: '1', course_text: '機械学習' }
+                  ])
+
+    assert_equal '3年 後期の履修中の科目を1件登録しました。', flash[:notice]
+  end
+
+  test '選んだ科目がどれも分からなければ、何も変えずに読み取り画面にもどす' do
+    assert_no_difference 'StudentCourse.count' do
+      register_rows([{ register: '1', course_text: '便覧にない科目' }, { register: '1' }])
+    end
+
+    assert_redirected_to new_enrollment_import_path
+    assert_match '便覧に見つからなかった', flash[:alert]
   end
 
   test '登録すると、その学期の履修中の科目が入れ替わり、計画表のその学期にもどる' do
@@ -126,6 +214,9 @@ class EnrollmentImportsTest < ActionDispatch::IntegrationTest
     assert_no_difference ['StudentCourse.count', 'PlannedCourse.count'] do
       register(%w[fusion_intelligent_informatics_intelligent_robotics])
       assert_redirected_to new_enrollment_import_path
+      assert_equal '選んだ科目が便覧に見つからなかったため、登録しませんでした。', flash[:alert]
+
+      register_rows([{ course_id: course_for('machine_learning').id }])
       assert_equal '登録する科目が選ばれていません。', flash[:alert]
 
       register(%w[machine_learning], year: 2030)
@@ -141,14 +232,15 @@ class EnrollmentImportsTest < ActionDispatch::IntegrationTest
     upload(result: sample_result(total: 20))
 
     assert_select '[data-total=mismatch]'
-    assert_select 'p', text: /読み取りもれがないか/
+    assert_select 'p', text: /PDFは20単位ですが、読み取れたのは6単位です。\s*足りない科目がないか、PDFと見比べてください/
   end
 
-  test '入学から4年の外の学期なら、登録できないと出してチェックもさせない' do
+  test '入学から4年の外の学期なら、登録できないと出して変更もさせない' do
     upload(result: sample_result(year: 2030))
 
     assert_select '[role=alert]', text: /4年の外/
-    assert_select 'input[type=checkbox]:not([disabled])', count: 0
+    assert_select 'li button', count: 0
+    assert_select 'input[type=submit][disabled]'
   end
 
   test 'PDFでないファイルや、ファイルなしは読み取り画面にもどす' do
@@ -158,6 +250,13 @@ class EnrollmentImportsTest < ActionDispatch::IntegrationTest
 
     post enrollment_import_path
     assert_redirected_to new_enrollment_import_path
+  end
+
+  test '確認画面のURLを開く（再読み込みする）と、読み取り画面にもどす' do
+    get enrollment_import_path
+
+    assert_redirected_to new_enrollment_import_path
+    assert_match 'もう一度PDFを選んでください', flash[:alert]
   end
 
   test '履修時間割表として読めないPDFは、理由をつけて読み取り画面にもどす' do

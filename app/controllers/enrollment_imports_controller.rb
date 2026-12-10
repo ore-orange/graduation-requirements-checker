@@ -3,12 +3,17 @@
 # 教務システムの「履修時間割表」PDFを読み取り、履修中の科目として登録する。
 #   new      … PDFを選ぶ画面
 #   create   … PDFを読み取り、どの科目かを決めて確認画面を出す（ここではまだ保存しない）
-#   register … 確認画面でチェックした科目を保存して、計画表のその学期にもどる
+#   show     … 確認画面を再読み込みしたとき。読み取った内容は残していないので、PDFを選ぶ画面にもどす
+#   register … 確認画面に残した科目を保存して、計画表のその学期にもどる
 # PDFは保存しない。送られたPDFはリクエストの間だけ一時ファイルとしてあり、終われば消える。
 class EnrollmentImportsController < ApplicationController
   include StudentWorkspace
 
   MAX_PDF_BYTES = 10.megabytes
+
+  def show
+    back_to_upload('読み取った内容は残っていません。もう一度PDFを選んでください。')
+  end
 
   def new; end
 
@@ -19,10 +24,7 @@ class EnrollmentImportsController < ApplicationController
 
     @result = EnrollmentTimetable::PdfParser.parse_pdf(pdf.path)
     @term = term_for(@result.year, @result.semester)
-    @matches = TimetableCourseMatcher.new(curriculum: @curriculum, year: @result.year, semester: @result.semester)
-                                     .match(@result.lectures)
-    @completed_course_ids = TimetableRegistration.completed_course_ids(@student)
-    @planned_course_ids = @student.planned_courses.pluck(:course_id).to_set
+    load_confirmation
   rescue EnrollmentTimetable::PdfParser::Error, TimetableImport::PdfParser::Error => e
     back_to_upload(e.message)
   end
@@ -33,11 +35,15 @@ class EnrollmentImportsController < ApplicationController
     term = term_for(year, params[:semester].to_s)
     return back_to_upload('登録する学期が正しくありません。もう一度PDFを読み取ってください。') unless term
 
-    courses = chosen_courses
-    return back_to_upload('登録する科目が選ばれていません。') if courses.empty?
+    chosen = chosen_courses(TimetableCourseMatcher.new(curriculum: @curriculum, year: year, semester: term[:semester]))
+    return back_to_upload('登録する科目が選ばれていません。') if chosen.empty?
+
+    courses = chosen.compact.uniq
+    return back_to_upload('選んだ科目が便覧に見つからなかったため、登録しませんでした。') if courses.empty?
 
     result = TimetableRegistration.new(student: @student, year: year, semester: term[:semester], courses: courses).call
-    redirect_to plan_path(term: helpers.term_param(term)), notice: registered_message(term, result), status: :see_other
+    redirect_to plan_path(term: helpers.term_param(term)), status: :see_other,
+                                                           notice: registered_message(term, result, chosen.count(nil))
   end
 
   private
@@ -53,6 +59,16 @@ class EnrollmentImportsController < ApplicationController
     'PDFファイルを選んでください。' unless File.binread(pdf.path, 5) == '%PDF-'
   end
 
+  # 確認画面に出すもの。@choices は「変更」で選べる科目で、修得済みの科目は登録できないので除く
+  def load_confirmation
+    matcher = TimetableCourseMatcher.new(curriculum: @curriculum, year: @result.year, semester: @result.semester)
+    @matches = matcher.match(@result.lectures)
+    @completed_course_ids = TimetableRegistration.completed_course_ids(@student)
+    @planned_course_ids = @student.planned_courses.pluck(:course_id).to_set
+    completed_keys = Course.where(id: @completed_course_ids.to_a).pluck(:curriculum_key)
+    @choices = matcher.choices.reject { |_label, key| completed_keys.include?(key) }
+  end
+
   # 年度・学期が、この学生の何年の何期か。読めないときや、入学から4年の外なら nil
   def term_for(year, semester)
     return unless year && SEMESTERS.include?(semester)
@@ -61,16 +77,30 @@ class EnrollmentImportsController < ApplicationController
     { grade: grade, semester: semester } if grade.between?(1, 4)
   end
 
-  # 送られてきた科目のうち、この学生の便覧で選べる科目だけ
-  def chosen_courses
-    ids = params.permit(course_ids: [])[:course_ids] || []
-    keys = @curriculum.fetch('courses').select { |course| course['selectable'] == true }.pluck('key')
-    Course.where(id: ids, curriculum_key: keys).order(:id).to_a
+  # 登録する行（削除されなかった行）ごとの科目。変更した科目（文字）があればそれで、なければ科目IDで決める。
+  # どちらも便覧の選べる科目に限る。科目が分からなかった行は nil
+  def chosen_courses(matcher)
+    submitted_rows.select { |row| row[:register] == '1' }.map do |row|
+      if row[:course_text].present?
+        matcher.course_for_text(row[:course_text])
+      else
+        matcher.selectable_course(row[:course_id])
+      end
+    end
   end
 
-  def registered_message(term, result)
+  # rows[行番号][register / course_id / course_text] の形で送られる。削除した行は register が送られない
+  def submitted_rows
+    raw = params[:rows]
+    return [] unless raw.respond_to?(:each_pair)
+
+    raw.each_pair.filter_map { |_, row| row.permit(:register, :course_id, :course_text) if row.respond_to?(:permit) }
+  end
+
+  def registered_message(term, result, unknown)
     message = "#{helpers.term_label(term)}の履修中の科目を#{result.registered}件登録しました。"
     message += "将来計画にあった#{result.moved_from_plan}件は、履修中に移しました。" if result.moved_from_plan.positive?
+    message += "#{unknown}件は科目が分からなかったため、登録しませんでした。" if unknown.positive?
     message
   end
 end

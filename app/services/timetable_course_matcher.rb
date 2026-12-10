@@ -24,8 +24,10 @@ class TimetableCourseMatcher
   def initialize(curriculum:, year:, semester:)
     selectable = curriculum.fetch('courses').select { |course| course['selectable'] == true }
     @selectable_keys = selectable.to_set { |course| course.fetch('key') }
-    @keys_by_name = selectable.group_by { |course| self.class.normalize(course.fetch('name')) }
-                              .transform_values { |courses| courses.map { |course| course.fetch('key') } }
+    @keys_by_name = keys_by(selectable) { |course| self.class.normalize(course.fetch('name')) }
+    @key_by_number = unique_key_by(selectable.select { |course| course['number'] }) { |course| course['number'] }
+    # 「番号 名前」が同じになる科目は見分けられないので、候補にしない
+    @key_by_choice = unique_key_by(selectable) { |course| choice_label(course) }
     @year = year
     @semester = semester
   end
@@ -34,7 +36,35 @@ class TimetableCourseMatcher
     lectures.map { |lecture| match_one(lecture) }
   end
 
+  # 確認画面で選び直すときの候補。{ '知能326 機械学習' => 科目のキー } の形
+  def choices = @key_by_choice
+
+  # 確認画面で打たれた文字から科目を1つ決める。候補の形・科目番号・科目名のどれでもよい。決まらなければ nil
+  def course_for_text(text)
+    text = text.to_s.strip
+    names = @keys_by_name.fetch(self.class.normalize(text), [])
+    key = @key_by_choice[text] || @key_by_number[text] || (names.first if names.one?)
+    Course.find_by(curriculum_key: key) if key
+  end
+
+  # 送られてきた科目IDが、便覧の選べる科目ならその科目。そうでなければ nil
+  def selectable_course(id)
+    Course.find_by(id: id.to_s, curriculum_key: @selectable_keys.to_a) if id.present?
+  end
+
   private
+
+  def choice_label(course) = [course['number'], course.fetch('name')].compact.join(' ')
+
+  # ブロックが返す値（名前など）ごとの、科目のキーの一覧
+  def keys_by(courses, &)
+    courses.group_by(&).transform_values { |group| group.map { |course| course.fetch('key') } }
+  end
+
+  # ブロックが返す値が、1つの科目にだけ当たるものの早見表
+  def unique_key_by(courses, &)
+    keys_by(courses, &).filter_map { |value, keys| [value, keys.first] if keys.one? }.to_h
+  end
 
   def match_one(lecture)
     course = by_lecture_code(lecture.lecture_code)

@@ -1,0 +1,86 @@
+<%# locals: (match:, status:, index:, editable:) -%>
+<%# 確認画面の1科目。status は :matched / :ambiguous / :not_found / :completed（修得済み） %>
+<%
+  lecture = match.lecture
+  course = match.course
+  name = "rows[#{index}]"
+  pdf_name = lecture.name || "講義コード #{lecture.lecture_code}"
+  label = course ? course_choice_label(course) : "「#{pdf_name}」"
+  credits = course && @courses_by_key.dig(course.curriculum_key, 'credits')
+  # 講義コードで決まった科目は、PDFと名前が違うことがある。そのときだけPDFの名前も見せる
+  renamed = course && lecture.name.present? &&
+            TimetableCourseMatcher.normalize(lecture.name) != TimetableCourseMatcher.normalize(course.name)
+  button = 'rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-100'
+  # ボタンと同じ高さにして、「変更」を押しても行の高さが変わらないようにする
+  field_class = 'h-[34px] min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 text-base sm:w-72 sm:flex-none sm:text-sm ' \
+                'focus-visible:outline-offset-0'
+%>
+<% if status == :completed || !editable %>
+  <li class="py-3" data-status="<%= status %>">
+    <p class="text-slate-500"><%= label %></p>
+    <% if status == :completed %>
+      <p class="mt-1 text-sm text-amber-800">修得済みのため登録しません。</p>
+    <% end %>
+  </li>
+<% else %>
+  <% decided = status == :matched %>
+  <li class="py-3" data-status="<%= status %>" data-controller="enrollment-row"
+      data-enrollment-row-decided-value="<%= decided %>" data-enrollment-row-credits-value="<%= credits.to_f %>">
+    <%# 登録するときに送られる値。register が disabled の行は登録されない %>
+    <%= hidden_field_tag "#{name}[register]", '1', id: nil, disabled: !decided, data: { enrollment_row_target: 'register' } %>
+    <%= hidden_field_tag "#{name}[course_id]", course&.id, id: nil, data: { enrollment_row_target: 'courseId' } %>
+    <%= hidden_field_tag "#{name}[course_text]", nil, id: nil, data: { enrollment_row_target: 'courseText' } %>
+
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <%# 左側：科目名。ボタンを押しても動かさない %>
+      <div class="min-w-0 flex-1 basis-40">
+        <p class="text-slate-900" data-enrollment-row-target="name"><%= label %></p>
+        <div data-enrollment-row-target="note">
+          <% case status %>
+          <% when :ambiguous %>
+            <p class="mt-1 text-sm text-amber-800">候補が複数あります。科目を選んでください。</p>
+          <% when :not_found %>
+            <p class="mt-1 text-sm text-amber-800">便覧に見つかりませんでした。</p>
+          <% else %>
+            <% if renamed %><p class="mt-1 text-sm text-slate-500">PDFでは「<%= lecture.name %>」</p><% end %>
+            <% if @planned_course_ids.include?(course.id) %>
+              <p class="mt-1 text-sm text-slate-500">将来計画から履修中に移します。</p>
+            <% end %>
+          <% end %>
+        </div>
+      </div>
+
+      <%# 右側：次の3つのうち1つだけを出す %>
+      <%# 1. ふだん %>
+      <div data-enrollment-row-target="show" class="flex items-center gap-2">
+        <p class="mr-1 text-sm text-slate-600" data-enrollment-row-target="credits"><%= credit_label(credits) if decided %></p>
+        <button type="button" class="<%= button %>" data-enrollment-row-target="changeButton" data-action="enrollment-row#edit"><%= decided ? '変更' : '科目を選ぶ' %></button>
+        <button type="button" class="<%= button %>" data-action="enrollment-row#remove">削除</button>
+      </div>
+
+      <%# 2. 「変更」を押したあと %>
+      <div data-enrollment-row-target="edit" hidden class="flex w-full items-center gap-2 sm:w-auto">
+        <% if status == :ambiguous %>
+          <select class="<%= field_class %>" aria-label="登録する科目" data-enrollment-row-target="field"
+                  data-action="change->enrollment-row#select keydown.esc->enrollment-row#cancel">
+            <option value="">科目を選んでください</option>
+            <% match.candidates.reject { |candidate| @completed_course_ids.include?(candidate.id) }.each do |candidate| %>
+              <option value="<%= candidate.id %>" data-credits="<%= @courses_by_key.dig(candidate.curriculum_key, 'credits') %>"><%= course_choice_label(candidate) %></option>
+            <% end %>
+          </select>
+        <% else %>
+          <input type="text" list="course-choices" class="<%= field_class %>" aria-label="登録する科目" placeholder="科目名か科目番号を入力"
+                 data-enrollment-row-target="field"
+                 data-action="input->enrollment-row#type keydown.enter->enrollment-row#enter keydown.esc->enrollment-row#cancel">
+        <% end %>
+        <button type="button" class="<%= button %> shrink-0" data-action="enrollment-row#cancel">キャンセル</button>
+      </div>
+
+      <%# 3. 「削除」を押したあと %>
+      <div data-enrollment-row-target="removed" hidden>
+        <button type="button" class="<%= button %>" data-enrollment-row-target="restoreButton" data-action="enrollment-row#restore">元に戻す</button>
+      </div>
+    </div>
+    <p role="alert" data-enrollment-row-target="error" hidden class="mt-1 text-right text-sm text-red-700">便覧に見つかりません。出てくる候補から選んでください。</p>
+  </li>
+<% end %>

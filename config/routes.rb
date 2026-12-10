@@ -33,7 +33,7 @@ Rails.application.routes.draw do
   resources :plan_courses, only: %i[create destroy], path: 'plan/courses'
 
   # 履修時間割表PDFを読み取り、履修中の科目として登録する。new が読み取り画面、create が確認画面、register が保存
-  resource :enrollment_import, only: %i[new create], path: 'plan/enrollment_import' do
+  resource :enrollment_import, only: %i[new create show], path: 'plan/enrollment_import' do
     post :register
   end
 
