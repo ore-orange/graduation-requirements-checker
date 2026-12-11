@@ -9,12 +9,17 @@ systemd timer(毎日 3:30)  ─┐
 grc-deploy(db:migrate の前) ─┴─ /usr/local/bin/grc-backup(root で実行)
                                   ├─ db コンテナ内で pg_dump → /var/backups/grc/app_production_<日時>.dump
                                   ├─ pg_restore -l でダンプとして読めるか検証
+                                  ├─ age で暗号化 → rsync で転送先VMへ送る(timer のときだけ)
                                   └─ 14日より古いダンプを削除
+
+転送先VM /srv/grc-backup/app_production_<日時>.dump.age
+                                  └─ cron が30日より古いものを削除
 ```
 
 - ダンプは成績データを含むので、`umask 077` で root 以外は読めない。
 - 失敗した途中のファイルは `.tmp` のまま残り、正常なダンプと区別できる。
 - `grc-runner` には権限を渡さない。`grc-deploy` から呼ばれるときも、root として動く。
+- 別のVM(転送先VM)への転送の仕組みと準備の手順は [db-backup-offsite.md](db-backup-offsite.md) を参照。
 
 | ファイル(リポジトリ) | VM の配置先 |
 |---|---|
@@ -46,7 +51,7 @@ sudo install -o root -g root -m 755 deploy/grc-deploy /usr/local/bin/grc-deploy
 
 ```bash
 sudo systemctl start grc-backup.service           # 手動で1回実行
-sudo journalctl -u grc-backup.service -n 20       # "backup ok: ..." が出ること(sudo が必要)
+sudo journalctl -u grc-backup.service -n 20       # "backup ok: ..." と "offsite ok: ..." が出ること(sudo が必要)
 systemctl list-timers grc-backup.timer            # NEXT に次の 03:30 が出ること
 sudo sh -c 'ls -lt /var/backups/grc | head'       # ダンプが増えていること
 ```
@@ -94,5 +99,4 @@ curl -fsS http://127.0.0.1:3000/up
 
 ## 今後の検討事項
 
-- **別の場所への転送**: いまはダンプが VM の中にしかなく、VM が壊れると一緒に失われる。転送先が決まったら、`grc-backup` の `mv` の後に `rsync` などを1行足す。ホスト名や認証情報はスクリプトに書かず、VM 側の SSH の設定などに置く(このリポジトリは公開)。
 - **失敗の通知**: いまは失敗してもログに残るだけ。`grc-backup.service` に `OnFailure=` を足し、通知用のユニットを動かす。

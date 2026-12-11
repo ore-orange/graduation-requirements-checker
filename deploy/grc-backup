@@ -1,10 +1,24 @@
 #!/usr/bin/env bash
 # 学科サーバーVMの本番DBを pg_dump で保存する。root で実行する。
+# 使い方: grc-backup [--no-offsite]
+#   --no-offsite  転送先VMへ送らず、VM の中にだけ残す(grc-deploy から呼ぶとき)
+# 手順は docs/db-backup.md と docs/db-backup-offsite.md を参照。
 set -euo pipefail
+
+offsite=1
+case "${1:-}" in
+  '') ;;
+  --no-offsite) offsite=0 ;;
+  *) echo "usage: grc-backup [--no-offsite]" >&2; exit 2 ;;
+esac
 
 dir=/var/backups/grc
 keep_days=14
 compose=(docker compose -f /opt/grc/compose.prod.yml --project-directory /opt/grc)
+# 転送先VMへ送るための age の公開鍵。このファイルが無い VM では送らない。
+recipients=/etc/grc-backup/age-recipients
+# 転送先VMの実体(ホスト名・ユーザー・鍵)は /root/.ssh/config に書く。リポジトリには書かない。
+offsite_host=grc-backup-offsite
 
 umask 077
 mkdir -p "$dir"
@@ -22,3 +36,22 @@ mv "$f.tmp" "$f"
 
 find "$dir" -name 'app_production_*.dump' -mtime +"$keep_days" -delete
 echo "backup ok: $f ($(du -h "$f" | cut -f1))"
+
+# ここから VM の外への転送。失敗しても VM の中のダンプは上で保存済み。
+# 失敗したら終了コードが 0 以外になり、grc-backup.service の失敗として残る。
+if [[ "$offsite" -eq 0 ]]; then
+  exit 0
+fi
+if [[ ! -f "$recipients" ]]; then
+  echo "offsite skipped: $recipients がありません"
+  exit 0
+fi
+
+# 暗号化したファイルは送ったら要らないので、失敗したときも含めて消す。
+trap 'rm -f "$f.age"' EXIT
+age -R "$recipients" -o "$f.age" "$f"
+
+# 転送先の鍵は書き込み専用(rrsync)。送り先のパスは転送先の /srv/grc-backup からの相対になる。
+# BatchMode: 鍵やホスト鍵の確認で止まらず、失敗として終わらせる。
+rsync -t -e 'ssh -o BatchMode=yes -o ConnectTimeout=30' "$f.age" "$offsite_host:"
+echo "offsite ok: $(basename "$f").age"

@@ -149,14 +149,86 @@ class DashboardTest < ActionDispatch::IntegrationTest
     get dashboard_group_path('required')
 
     assert_response :success
-    assert_match(/未修得・未計画の必修/, response.body)
-    assert_match(/卒業研究Ⅰ/, response.body)
+    assert_match(/未修得の必修科目があります/, response.body)
+    assert_select 'button[data-action="modal#open"]', text: '詳細＞'
+    # 科目名は一覧に並べず、モーダルの表の中にだけ出す
+    assert_select 'dialog [data-missing-courses] th', text: '科目名'
+    assert_select 'dialog [data-missing-courses] th', text: '対象年次'
+    assert_select 'dialog [data-missing-courses] td', text: '卒業研究Ⅰ'
+  end
+
+  test '未修得の必修の対象年次は、学科の授業時間配当表から出す' do
+    course = Course.create!(name: '卒業研究Ⅰ', course_number: '工共401', credits: 3)
+    CourseOffering.create!(course: course, department: @student.department, semester: '前期', year: 2026,
+                           lecture_code: 'k00000401', grade_years: [2, 3, 4])
+
+    get dashboard_group_path('required')
+
+    # 複数の年次にまたがる科目は、すべての年次を並べて出す
+    assert_select 'dialog [data-missing-courses] tr' do |rows|
+      row = rows.find { |tr| tr.text.include?('卒業研究Ⅰ') }
+      assert_includes row.text, '2・3・4'
+      # 年次の分かる行にはツールチップを付けない
+      assert_nil row['data-controller']
+    end
+  end
+
+  test '配当表に無い科目は年次を「—」にして、行のホバーで読み込みを促す' do
+    get dashboard_group_path('required')
+
+    message = 'この科目はアプリに登録されていません。対応する科目が含まれる授業時間配当表を読み込んでください。'
+    assert_select 'dialog [data-missing-courses] tr[data-unregistered-grade]', minimum: 1 do |rows|
+      row = rows.first
+      # ツールチップは「—」だけでなく行全体のホバーで出す
+      assert_equal 'cursor-tooltip', row['data-controller']
+      assert_select row, '[aria-hidden="true"]', text: '—'
+      assert_select row, '[popover][data-cursor-tooltip-target="tip"]', text: message
+      # ツールチップは表示中しか中身が出ないので、読み上げ用に同じ文を持たせる
+      assert_select row, '.sr-only', text: message
+    end
+  end
+
+  test '未修得の必修は、いちばん早い受講年次を対象年次として早い順に並べる' do
+    research = Course.create!(name: '卒業研究Ⅰ', course_number: '工共401', credits: 3)
+    seminar = Course.create!(name: 'セミナーⅠ', course_number: '工共405', credits: 1)
+    CourseOffering.create!(course: research, department: @student.department, semester: '前期', year: 2026,
+                           lecture_code: 'k00000401', grade_years: [4])
+    CourseOffering.create!(course: seminar, department: @student.department, semester: '前期', year: 2026,
+                           lecture_code: 'k00000405', grade_years: [2, 3, 4])
+
+    # 2024年入学なので4年生。どちらの科目も対象になる
+    travel_to(Date.new(2027, 10, 1)) { get dashboard_group_path('required') }
+
+    names = missing_course_names
+    # 2・3・4年の科目は2年として扱うので、4年の科目より前に来る。年次の分からない科目はその後ろに回る
+    assert_equal %w[セミナーⅠ 卒業研究Ⅰ], names.first(2)
+  end
+
+  test '未修得の必修は、今の学年より上の科目を出さない' do
+    research = Course.create!(name: '卒業研究Ⅰ', course_number: '工共401', credits: 3)
+    seminar = Course.create!(name: 'セミナーⅠ', course_number: '工共405', credits: 1)
+    CourseOffering.create!(course: research, department: @student.department, semester: '前期', year: 2026,
+                           lecture_code: 'k00000401', grade_years: [4])
+    CourseOffering.create!(course: seminar, department: @student.department, semester: '前期', year: 2026,
+                           lecture_code: 'k00000405', grade_years: [3])
+
+    # 2024年入学なので、2027年3月はまだ3年生。4年の科目は出さず、3年の科目は出す
+    travel_to(Date.new(2027, 3, 31)) { get dashboard_group_path('required') }
+    assert_includes missing_course_names, 'セミナーⅠ'
+    assert_not_includes missing_course_names, '卒業研究Ⅰ'
+    # 年次の分からない科目は、取り忘れに気づけるよう出したままにする
+    assert_select 'dialog [data-missing-courses] [data-unregistered-grade]', minimum: 1
+
+    # 4月から4年生になり、4年の科目も出る
+    travel_to(Date.new(2027, 4, 1)) { get dashboard_group_path('required') }
+    assert_includes missing_course_names, '卒業研究Ⅰ'
   end
 
   test '未修得の必修がなければその行は出さない' do
     get dashboard_group_path('common')
 
-    assert_no_match(/未修得・未計画の必修/, response.body)
+    assert_no_match(/未修得の必修科目があります/, response.body)
+    assert_select 'dialog', count: 0
   end
 
   test '内訳は画面まるごとではなくフレームだけを返す' do
@@ -178,6 +250,12 @@ class DashboardTest < ActionDispatch::IntegrationTest
     get root_path
 
     assert_redirected_to new_session_path
+  end
+
+  private
+
+  def missing_course_names
+    css_select('dialog [data-missing-courses] tbody tr td:first-child').map { |td| td.text.strip }
   end
 end
 

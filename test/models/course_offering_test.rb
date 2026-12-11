@@ -22,6 +22,27 @@ class CourseOfferingTest < ActiveSupport::TestCase
     assert build_offering(year: nil, department: nil).valid?
   end
 
+  test '受講年次は科目番号と科目名で引き、いちばん新しい年度の値を使う' do
+    course = Course.create!(name: '卒業研究Ⅰ', course_number: '工共401', credits: 3)
+    build_offering(course: course, year: 2025, lecture_code: 'k1', grade_years: [3]).save!
+    build_offering(course: course, year: 2026, lecture_code: 'k2', grade_years: [4]).save!
+
+    grades = CourseOffering.grade_years_by_course([%w[工共401 卒業研究Ⅰ], %w[工共402 卒業研究Ⅱ]])
+
+    assert_equal({ %w[工共401 卒業研究Ⅰ] => [4] }, grades)
+  end
+
+  test '学科を渡すと、ほかの学科の受講年次は使わない' do
+    course = Course.create!(name: '卒業研究Ⅰ', course_number: '工共401', credits: 3)
+    other = Faculty.create!(name: '別学部').departments.create!(name: '別学科')
+    build_offering(course: course, department: other, lecture_code: 'k1', grade_years: [2]).save!
+    build_offering(course: course, lecture_code: 'k2', grade_years: [4]).save!
+
+    grades = CourseOffering.grade_years_by_course([%w[工共401 卒業研究Ⅰ]], department_id: sample_department.id)
+
+    assert_equal({ %w[工共401 卒業研究Ⅰ] => [4] }, grades)
+  end
+
   private
 
   def build_offering(**overrides)
