@@ -9,15 +9,30 @@
   end
   ready = rows.select { |row| row[:status] == :matched }.map { |row| row[:match].course }.uniq
   ready_credits = ready.sum { |course| @courses_by_key.dig(course.curriculum_key, 'credits').to_f }
-  can_register = @term && rows.any? { |row| row[:status] != :completed }
+  can_register = @registrable && rows.any? { |row| row[:status] != :completed }
 %>
 <div class="mx-auto max-w-3xl space-y-6">
   <header>
     <%= link_to '← 計画表にもどる', plan_path, class: 'text-sm font-semibold text-slate-600 underline underline-offset-4' %>
     <h1 class="mt-4 text-3xl font-bold tracking-tight text-slate-900">読み取った内容の確認</h1>
-    <% if @term %>
+    <% if @registrable %>
       <p class="mt-3 text-slate-700">登録する科目を確かめてください。違う科目があれば、変更や削除ができます。</p>
       <p class="mt-2 text-sm text-slate-500">この学期にすでにある「履修登録済み」「履修中」の科目は、ここにある科目に入れ替わります。</p>
+      <%# 後期の履修登録は9月から。日付ではまだ前期なので、選んだPDFが次の学期のものだと知らせておく %>
+      <% if @timing == :next %>
+        <p data-term="next" class="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          このPDFは次の学期（<%= term_label(@term) %>）のものです。今の学期（<%= term_label(@current_term) %>）の科目は変わりません。
+        </p>
+      <% end %>
+    <% elsif @term %>
+      <p role="alert" class="mt-3 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900">
+        <% if @timing == :past %>
+          このPDFは<%= term_label(@term) %>のもので、今の学期（<%= term_label(@current_term) %>）より前です。
+        <% else %>
+          このPDFは<%= term_label(@term) %>のもので、まだ先の学期です。
+        <% end %>
+        登録できるのは、今の学期と次の学期だけです。今の学期の履修時間割表を選んでください。
+      </p>
     <% else %>
       <p role="alert" class="mt-3 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900">
         このPDFは<%= @result.year %>年度 <%= @result.semester %>のものです。入学（<%= @student.admission_year %>年度）から4年の外なので、登録できません。
@@ -34,7 +49,7 @@
     <section class="demo-panel space-y-4" aria-labelledby="lectures-heading">
       <div class="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="lectures-heading" class="text-xl font-bold text-slate-900">
-          <%= @term ? "#{term_label(@term)}に登録する科目" : '読み取った科目' %>
+          <%= @registrable ? "#{term_label(@term)}に登録する科目" : '読み取った科目' %>
         </h2>
         <p class="text-sm text-slate-600" data-enrollment-form-target="summary"><%= ready.size %>件・<%= credit_number(ready_credits) %>単位</p>
       </div>
@@ -63,7 +78,7 @@
 
         <ul class="divide-y divide-slate-200">
           <% rows.each_with_index do |row, index| %>
-            <%= render 'row', match: row[:match], status: row[:status], index: index, editable: @term.present? %>
+            <%= render 'row', match: row[:match], status: row[:status], index: index, editable: @registrable %>
           <% end %>
         </ul>
       <% end %>

@@ -10,6 +10,9 @@ class EnrollmentImportsController < ApplicationController
   include StudentWorkspace
 
   MAX_PDF_BYTES = 10.megabytes
+  # 登録できるのは今の学期と次の学期だけ。後期の履修登録は9月（日付ではまだ前期）に始まるので、次の学期も入れられるようにする
+  REGISTRABLE_TIMINGS = %i[current next].freeze
+  TERM_CLOSED_MESSAGE = '登録できるのは、今の学期と次の学期だけです。今の学期の履修時間割表を選んでください。'
 
   def show
     back_to_upload('読み取った内容は残っていません。もう一度PDFを選んでください。')
@@ -24,6 +27,9 @@ class EnrollmentImportsController < ApplicationController
 
     @result = EnrollmentTimetable::PdfParser.parse_pdf(pdf.path)
     @term = term_for(@result.year, @result.semester)
+    @current_term = current_term
+    @timing = term_timing(@term) if @term
+    @registrable = REGISTRABLE_TIMINGS.include?(@timing)
     load_confirmation
   rescue EnrollmentTimetable::PdfParser::Error, TimetableImport::PdfParser::Error => e
     back_to_upload(e.message)
@@ -33,7 +39,8 @@ class EnrollmentImportsController < ApplicationController
   def register
     year = Integer(params[:year].to_s, 10, exception: false)
     term = term_for(year, params[:semester].to_s)
-    return back_to_upload('登録する学期が正しくありません。もう一度PDFを読み取ってください。') unless term
+    error = term_error(term)
+    return back_to_upload(error) if error
 
     chosen = chosen_courses(TimetableCourseMatcher.new(curriculum: @curriculum, year: year, semester: term[:semester]))
     return back_to_upload('登録する科目が選ばれていません。') if chosen.empty?
@@ -75,6 +82,23 @@ class EnrollmentImportsController < ApplicationController
 
     grade = year - @student.admission_year + 1
     { grade: grade, semester: semester } if grade.between?(1, 4)
+  end
+
+  # 登録できない学期なら、その理由
+  def term_error(term)
+    return '登録する学期が正しくありません。もう一度PDFを読み取ってください。' unless term
+
+    TERM_CLOSED_MESSAGE unless REGISTRABLE_TIMINGS.include?(term_timing(term))
+  end
+
+  # PDFの学期が、今の学期から見てどこか。:current（今）、:next（次）、:past（前）、:later（2学期以上先）
+  def term_timing(term)
+    case TERMS.index(term) - TERMS.index(current_term)
+    when 0 then :current
+    when 1 then :next
+    when ...0 then :past
+    else :later
+    end
   end
 
   # 登録する行（削除されなかった行）ごとの科目。変更した科目（文字）があればそれで、なければ科目IDで決める。

@@ -32,13 +32,13 @@ class EnrollmentImportsTest < ActionDispatch::IntegrationTest
     file&.close!
   end
 
-  def sample_result(year: 2026, total: 6)
+  def sample_result(year: 2026, semester: '後期', total: 6)
     lectures = [
       Lecture.new(lecture_code: '617027002', name: '機械学習', credits: 2),
       Lecture.new(lecture_code: '617034002', name: '知能ロボット', credits: 2),
       Lecture.new(lecture_code: '999999999', name: '便覧にない科目', credits: 2)
     ]
-    Result.new(year: year, semester: '後期', lectures: lectures, total_credits: total)
+    Result.new(year: year, semester: semester, lectures: lectures, total_credits: total)
   end
 
   test '読み取り画面にPDFを選ぶ欄がある' do
@@ -241,6 +241,51 @@ class EnrollmentImportsTest < ActionDispatch::IntegrationTest
     assert_select '[role=alert]', text: /4年の外/
     assert_select 'li button', count: 0
     assert_select 'input[type=submit][disabled]'
+  end
+
+  # 今日（2026年10月26日）は3年 後期
+  test '今の学期のPDFなら、学期についての注意は出さない' do
+    upload
+
+    assert_select '[data-term=next]', count: 0
+    assert_select 'header [role=alert]', count: 0
+  end
+
+  test '次の学期のPDFなら、次の学期だと知らせたうえで登録できる' do
+    upload(result: sample_result(year: 2027, semester: '前期'))
+
+    assert_select '[data-term=next]', text: /次の学期（4年 前期）のものです。今の学期（3年 後期）の科目は変わりません/
+    assert_select 'h2', '4年 前期に登録する科目'
+    assert_select 'li[data-status=matched] button', text: '変更', count: 2
+    assert_select 'input[type=submit]:not([disabled])'
+  end
+
+  test '前の学期や、2学期以上先のPDFなら、登録できないと出して変更もさせない' do
+    upload(result: sample_result(year: 2026, semester: '前期'))
+
+    assert_select '[role=alert]', text: /3年 前期のもので、今の学期（3年 後期）より前です。\s*登録できるのは、今の学期と次の学期だけです/
+    assert_select 'h2', '読み取った科目'
+    assert_select 'li button', count: 0
+    assert_select 'input[type=submit][disabled]'
+
+    upload(result: sample_result(year: 2027, semester: '後期'))
+
+    assert_select '[role=alert]', text: /4年 後期のもので、まだ先の学期です/
+    assert_select 'input[type=submit][disabled]'
+  end
+
+  test '今の学期と次の学期のほかは、送られてきても登録しない' do
+    assert_no_difference ['StudentCourse.count', 'PlannedCourse.count'] do
+      register(%w[machine_learning], year: 2026, semester: '前期')
+      assert_redirected_to new_enrollment_import_path
+      assert_match '今の学期と次の学期だけです', flash[:alert]
+
+      register(%w[machine_learning], year: 2027, semester: '後期')
+      assert_redirected_to new_enrollment_import_path
+    end
+
+    register(%w[machine_learning], year: 2027, semester: '前期')
+    assert term_records(year: 2027, semester: '前期').exists?(course: course_for('machine_learning'))
   end
 
   test 'PDFでないファイルや、ファイルなしは読み取り画面にもどす' do
