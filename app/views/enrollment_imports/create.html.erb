@@ -9,7 +9,8 @@
   end
   ready = rows.select { |row| row[:status] == :matched }.map { |row| row[:match].course }.uniq
   ready_credits = ready.sum { |course| @courses_by_key.dig(course.curriculum_key, 'credits').to_f }
-  can_register = @registrable && rows.any? { |row| row[:status] != :completed }
+  # 科目が1つもなくても「科目を足す」で足せるので、押せるようにしておく（足していなければ画面で止める）
+  can_register = @registrable
 %>
 <div class="mx-auto max-w-3xl space-y-6">
   <header>
@@ -41,8 +42,9 @@
   </header>
 
   <%= form_with url: register_enrollment_import_path, class: 'space-y-6', autocomplete: 'off',
-                data: { controller: 'enrollment-form',
-                        action: 'submit->enrollment-form#check enrollment-row:changed->enrollment-form#update' } do |form| %>
+                data: { controller: 'enrollment-form', enrollment_form_next_index_value: rows.size,
+                        action: 'submit->enrollment-form#check enrollment-row:changed->enrollment-form#update ' \
+                                'enrollment-row:discard->enrollment-form#discard' } do |form| %>
     <%= form.hidden_field :year, value: @result.year %>
     <%= form.hidden_field :semester, value: @result.semester %>
 
@@ -62,25 +64,36 @@
           <% else %>
             PDFの合計単位を読み取れませんでした。
           <% end %>
-          足りない科目がないか、PDFと見比べてください。
+          足りない科目がないか、PDFと見比べてください。<% if @registrable %>足りなければ「科目を足す」から足せます。<% end %>
         </p>
       <% end %>
 
       <% if rows.empty? %>
-        <p class="rounded-lg bg-slate-50 p-4 text-slate-600">このPDFから科目を読み取れませんでした。</p>
-      <% else %>
-        <%# 「変更」で科目を選ぶときの候補。打った文字で絞られる（ブラウザの機能） %>
-        <datalist id="course-choices">
-          <% @choices.each do |label, key| %>
-            <option value="<%= label %>" data-credits="<%= @courses_by_key.dig(key, 'credits') %>"></option>
-          <% end %>
-        </datalist>
+        <p class="rounded-lg bg-slate-50 p-4 text-slate-600">
+          このPDFから科目を読み取れませんでした。<% if @registrable %>「科目を足す」から選んで登録することもできます。<% end %>
+        </p>
+      <% end %>
 
-        <ul class="divide-y divide-slate-200">
-          <% rows.each_with_index do |row, index| %>
-            <%= render 'row', match: row[:match], status: row[:status], index: index, editable: @registrable %>
-          <% end %>
-        </ul>
+      <%# 「変更」「科目を足す」で科目を選ぶときの候補。打った文字で絞られる（ブラウザの機能） %>
+      <datalist id="course-choices">
+        <% @choices.each do |label, key| %>
+          <option value="<%= label %>" data-credits="<%= @courses_by_key.dig(key, 'credits') %>"></option>
+        <% end %>
+      </datalist>
+
+      <ul class="divide-y divide-slate-200" data-enrollment-form-target="list">
+        <% rows.each_with_index do |row, index| %>
+          <%= render 'row', match: row[:match], status: row[:status], index: index, editable: @registrable %>
+        <% end %>
+      </ul>
+
+      <%# PDFから読み取れなかった科目を足す。押すと、下の形の行が一覧の最後に増える %>
+      <% if @registrable %>
+        <template data-enrollment-form-target="template">
+          <%= render 'row', match: nil, status: :added, index: 'NEW_INDEX', editable: true %>
+        </template>
+        <button type="button" class="rounded-lg border border-dashed border-slate-400 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                data-enrollment-form-target="addButton" data-action="enrollment-form#add">＋ 科目を足す</button>
       <% end %>
     </section>
 

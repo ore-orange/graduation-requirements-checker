@@ -5,10 +5,15 @@ import { Controller } from "@hotwired/stimulus"
 //   edit    … 「変更」を押したあと（科目を選ぶ欄と「キャンセル」）
 //   removed … 「削除」を押したあと（「元に戻す」）
 // decided は、登録する科目が決まっているか。PDFの科目が便覧に見つからなければ、選ぶまで false。
+// added は「科目を足す」で足した行。はじめから選ぶ欄を出し、キャンセル・削除で行ごと消す（消すのは enrollment_form_controller.js）。
 export default class extends Controller {
   static targets = ["show", "edit", "removed", "name", "note", "credits", "field", "error",
                     "changeButton", "restoreButton", "register", "courseId", "courseText"]
-  static values = { mode: { type: String, default: "show" }, decided: Boolean, credits: Number }
+  static values = { mode: { type: String, default: "show" }, decided: Boolean, credits: Number, added: Boolean }
+
+  connect() {
+    if (this.addedValue && !this.decidedValue) this.edit()
+  }
 
   edit() {
     this.fieldTarget.value = ""
@@ -17,11 +22,15 @@ export default class extends Controller {
   }
 
   cancel() {
+    if (this.addedValue && !this.decidedValue) return this.dispatch("discard")
+
     this.switchTo("show")
     this.changeButtonTarget.focus()
   }
 
   remove() {
+    if (this.addedValue) return this.dispatch("discard")
+
     this.switchTo("removed")
     this.restoreButtonTarget.focus()
   }
@@ -40,10 +49,15 @@ export default class extends Controller {
     if (option) this.chooseText(option)
   }
 
+  // Esc で「キャンセル」と同じにする
+  escape(event) {
+    if (this.realKey(event)) this.cancel()
+  }
+
   // Enter でも決められる。打った文字に当てはまる候補が1つのときだけ
   enter(event) {
     // 日本語の変換を確定する Enter は無視する
-    if (event.isComposing || event.keyCode === 229) return
+    if (!this.realKey(event) || event.isComposing || event.keyCode === 229) return
 
     event.preventDefault()
     const text = this.normalize(this.fieldTarget.value)
@@ -91,6 +105,12 @@ export default class extends Controller {
     // disabled の欄は送られないので、この科目は登録されない
     this.registerTarget.disabled = mode === "removed" || !this.decidedValue
     this.dispatch("changed")
+  }
+
+  // Chrome は候補をクリックで選んだときにも keydown を送ってくる。キーの情報がない（KeyboardEvent でない）ので、
+  // Stimulus の .enter / .esc の絞り込みを通り抜けてしまう。本当にキーを押したときだけ受け付ける
+  realKey(event) {
+    return event instanceof KeyboardEvent
   }
 
   options() {

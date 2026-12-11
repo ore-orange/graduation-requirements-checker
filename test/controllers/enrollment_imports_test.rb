@@ -59,7 +59,7 @@ class EnrollmentImportsTest < ActionDispatch::IntegrationTest
     assert_select '[data-enrollment-form-target=summary]', '2件・4単位'
     assert_select 'li[data-status=matched] button', text: '変更', count: 2
     assert_select 'li[data-status=matched] [data-enrollment-row-target=name]', text: '知能326 機械学習'
-    assert_select 'button', text: 'キャンセル', count: 3
+    assert_select 'ul button', text: 'キャンセル', count: 3
     # 合計単位が合っているときは、PDFと見比べてとは言わない
     assert_select '[data-total=mismatch]', count: 0
     assert_select "form[action='#{register_enrollment_import_path}'] input[type=submit][value='登録する']:not([disabled])"
@@ -90,7 +90,9 @@ class EnrollmentImportsTest < ActionDispatch::IntegrationTest
 
     assert_select 'li[data-status=completed]', text: /修得済みのため登録しません/
     assert_select 'li[data-status=completed] button, li[data-status=completed] input', count: 0
-    assert_select 'input[type=submit][disabled]'
+    # 修得済みの科目しかなくても、「科目を足す」で足して登録できる
+    assert_select 'button', text: '＋ 科目を足す'
+    assert_select 'input[type=submit]:not([disabled])'
   end
 
   test '候補が複数の科目は、候補だけの選択欄から選べる' do
@@ -228,11 +230,32 @@ class EnrollmentImportsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test '「科目を足す」で足す行は、科目を選ぶ欄だけの形で用意してある' do
+    upload
+
+    assert_select '[data-enrollment-form-next-index-value="3"]'
+    assert_select 'template[data-enrollment-form-target=template] li[data-status=added]' do
+      assert_select '[data-enrollment-row-added-value=true][data-enrollment-row-decided-value=false]'
+      assert_select '[data-enrollment-row-target=name]', '足す科目'
+      assert_select 'input[name="rows[NEW_INDEX][register]"][disabled]'
+      assert_select 'input[name="rows[NEW_INDEX][course_text]"]'
+      assert_select 'input[list=course-choices]'
+    end
+  end
+
+  test '科目が1つも読めなかったPDFでも、「科目を足す」で足して登録できる' do
+    upload(result: Result.new(year: 2026, semester: '後期', lectures: [], total_credits: nil))
+
+    assert_select 'p', text: /このPDFから科目を読み取れませんでした。「科目を足す」から選んで登録することもできます/
+    assert_select 'button', text: '＋ 科目を足す'
+    assert_select 'input[type=submit]:not([disabled])'
+  end
+
   test '合計単位がPDFと合わなければ知らせる' do
     upload(result: sample_result(total: 20))
 
     assert_select '[data-total=mismatch]'
-    assert_select 'p', text: /PDFは20単位ですが、読み取れたのは6単位です。\s*足りない科目がないか、PDFと見比べてください/
+    assert_select 'p', text: /PDFは20単位ですが、読み取れたのは6単位です。\s*足りない科目がないか、PDFと見比べてください。足りなければ「科目を足す」から足せます/
   end
 
   test '入学から4年の外の学期なら、登録できないと出して変更もさせない' do
@@ -240,6 +263,7 @@ class EnrollmentImportsTest < ActionDispatch::IntegrationTest
 
     assert_select '[role=alert]', text: /4年の外/
     assert_select 'li button', count: 0
+    assert_select 'button', text: '＋ 科目を足す', count: 0
     assert_select 'input[type=submit][disabled]'
   end
 
@@ -266,6 +290,7 @@ class EnrollmentImportsTest < ActionDispatch::IntegrationTest
     assert_select '[role=alert]', text: /3年 前期のもので、今の学期（3年 後期）より前です。\s*登録できるのは、今の学期と次の学期だけです/
     assert_select 'h2', '読み取った科目'
     assert_select 'li button', count: 0
+    assert_select 'button', text: '＋ 科目を足す', count: 0
     assert_select 'input[type=submit][disabled]'
 
     upload(result: sample_result(year: 2027, semester: '後期'))

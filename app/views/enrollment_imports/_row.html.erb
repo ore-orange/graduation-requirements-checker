@@ -1,11 +1,14 @@
 <%# locals: (match:, status:, index:, editable:) -%>
-<%# 確認画面の1科目。status は :matched / :ambiguous / :not_found / :completed（修得済み） %>
+<%# 確認画面の1科目。status は :matched / :ambiguous / :not_found / :completed（修得済み）。
+    :added は「科目を足す」で足す行で、match は nil。はじめから科目を選ぶ欄を出す %>
 <%
-  lecture = match.lecture
-  course = match.course
+  lecture = match&.lecture
+  course = match&.course
   name = "rows[#{index}]"
-  pdf_name = lecture.name || "講義コード #{lecture.lecture_code}"
-  label = course ? course_choice_label(course) : "「#{pdf_name}」"
+  label = if status == :added then '足す科目'
+          elsif course then course_choice_label(course)
+          else "「#{lecture.name || "講義コード #{lecture.lecture_code}"}」"
+          end
   credits = course && @courses_by_key.dig(course.curriculum_key, 'credits')
   # 講義コードで決まった科目は、PDFと名前が違うことがある。そのときだけPDFの名前も見せる
   renamed = course && lecture.name.present? &&
@@ -25,7 +28,8 @@
 <% else %>
   <% decided = status == :matched %>
   <li class="py-3" data-status="<%= status %>" data-controller="enrollment-row"
-      data-enrollment-row-decided-value="<%= decided %>" data-enrollment-row-credits-value="<%= credits.to_f %>">
+      data-enrollment-row-decided-value="<%= decided %>" data-enrollment-row-credits-value="<%= credits.to_f %>"
+      data-enrollment-row-added-value="<%= status == :added %>">
     <%# 登録するときに送られる値。register が disabled の行は登録されない %>
     <%= hidden_field_tag "#{name}[register]", '1', id: nil, disabled: !decided, data: { enrollment_row_target: 'register' } %>
     <%= hidden_field_tag "#{name}[course_id]", course&.id, id: nil, data: { enrollment_row_target: 'courseId' } %>
@@ -41,7 +45,7 @@
             <p class="mt-1 text-sm text-amber-800">候補が複数あります。科目を選んでください。</p>
           <% when :not_found %>
             <p class="mt-1 text-sm text-amber-800">便覧に見つかりませんでした。</p>
-          <% else %>
+          <% when :matched %>
             <% if renamed %><p class="mt-1 text-sm text-slate-500">PDFでは「<%= lecture.name %>」</p><% end %>
             <% if @planned_course_ids.include?(course.id) %>
               <p class="mt-1 text-sm text-slate-500">将来計画から履修中に移します。</p>
@@ -62,7 +66,7 @@
       <div data-enrollment-row-target="edit" hidden class="flex w-full items-center gap-2 sm:w-auto">
         <% if status == :ambiguous %>
           <select class="<%= field_class %>" aria-label="登録する科目" data-enrollment-row-target="field"
-                  data-action="change->enrollment-row#select keydown.esc->enrollment-row#cancel">
+                  data-action="change->enrollment-row#select keydown.esc->enrollment-row#escape">
             <option value="">科目を選んでください</option>
             <% match.candidates.reject { |candidate| @completed_course_ids.include?(candidate.id) }.each do |candidate| %>
               <option value="<%= candidate.id %>" data-credits="<%= @courses_by_key.dig(candidate.curriculum_key, 'credits') %>"><%= course_choice_label(candidate) %></option>
@@ -71,7 +75,7 @@
         <% else %>
           <input type="text" list="course-choices" class="<%= field_class %>" aria-label="登録する科目" placeholder="科目名か科目番号を入力"
                  data-enrollment-row-target="field"
-                 data-action="input->enrollment-row#type keydown.enter->enrollment-row#enter keydown.esc->enrollment-row#cancel">
+                 data-action="input->enrollment-row#type keydown.enter->enrollment-row#enter keydown.esc->enrollment-row#escape">
         <% end %>
         <button type="button" class="<%= button %> shrink-0" data-action="enrollment-row#cancel">キャンセル</button>
       </div>

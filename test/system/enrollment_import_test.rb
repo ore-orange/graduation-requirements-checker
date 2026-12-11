@@ -39,6 +39,16 @@ class EnrollmentImportTest < ApplicationSystemTestCase
 
   def row(number) = find("ul > li:nth-child(#{number})")
 
+  # 候補をクリックで選んだときに Chrome が送るものをまねる。キーの情報がない keydown のあとに、値が入る
+  def pick_suggestion(number, label)
+    execute_script(<<~JS, "ul > li:nth-child(#{number}) input[list=course-choices]", label)
+      const field = document.querySelector(arguments[0])
+      field.dispatchEvent(new Event('keydown', { bubbles: true }))
+      field.value = arguments[1]
+      field.dispatchEvent(new InputEvent('input', { inputType: 'insertReplacementText', bubbles: true }))
+    JS
+  end
+
   def first_row_height = evaluate_script("document.querySelector('ul > li').offsetHeight")
 
   test '確認画面で科目を変更・削除してから登録できる' do
@@ -83,6 +93,42 @@ class EnrollmentImportTest < ApplicationSystemTestCase
     records = SampleStudent.student.student_courses.where(academic_year: 2026, semester: '後期',
                                                           enrollment_status: 'registered')
     assert_equal %w[intelligent_robotics network_security], records.map { |record| record.course.curriculum_key }.sort
+  end
+
+  test '「科目を足す」で、読み取れなかった科目を足して登録できる' do
+    open_confirmation do
+      within(row(3)) { click_on '削除' }
+
+      # 足す行は、科目を選ばないと登録できない。選ばずにキャンセルすると、行ごと消える
+      click_on '＋ 科目を足す'
+      assert_selector 'ul > li', count: 4
+      click_on '登録する'
+      assert_text '足す科目が選ばれていません。'
+      within(row(4)) { click_on 'キャンセル' }
+      assert_selector 'ul > li', count: 3
+
+      click_on '＋ 科目を足す'
+      within(row(4)) do
+        find('input[list=course-choices]').send_keys('知能331', :enter)
+        assert_text '知能331 ネットワークセキュリティ'
+        assert_button '変更'
+      end
+      assert_text '3件・6単位'
+
+      # 候補をクリックで選んでも、行は消えずに決まる
+      click_on '＋ 科目を足す'
+      pick_suggestion(5, '知能326 機械学習')
+      within(row(5)) { assert_button '変更' }
+      within(row(1)) { click_on '削除' }
+
+      click_on '登録する'
+      assert_text '3年 後期の履修中の科目を3件登録しました。'
+    end
+
+    records = SampleStudent.student.student_courses.where(academic_year: 2026, semester: '後期',
+                                                          enrollment_status: 'registered')
+    assert_equal %w[intelligent_robotics machine_learning network_security],
+                 records.map { |record| record.course.curriculum_key }.sort
   end
 
   test '変更中の科目や、登録する科目がないときは登録できない' do
