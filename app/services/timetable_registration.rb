@@ -1,0 +1,45 @@
+# frozen_string_literal: true
+
+# 履修時間割表で確かめた科目を、その学期の履修中の科目（student_courses）として保存する。
+#
+# - 履修時間割表は「その学期に履修している科目の全部」なので、その学期の履修登録済み・履修中は入れ替える。
+#   修得済み・不合格などの記録には触らない
+# - すでに修得済みの科目は登録しない
+# - 同じ科目の将来計画は、計画どおり履修したものとして消す
+class TimetableRegistration
+  CURRENT_STATUSES = %w[registered in_progress].freeze
+
+  # registered は登録した件数、moved_from_plan は将来計画から消した件数
+  Result = Data.define(:registered, :moved_from_plan)
+
+  def self.completed_course_ids(student)
+    student.student_courses.where(enrollment_status: 'completed').pluck(:course_id).to_set
+  end
+
+  def initialize(student:, year:, semester:, courses:)
+    @student = student
+    @year = year
+    @semester = semester
+    completed = self.class.completed_course_ids(student)
+    @courses = courses.reject { |course| completed.include?(course.id) }
+  end
+
+  # 途中で失敗したら全部取り消す（トランザクション）
+  def call
+    ActiveRecord::Base.transaction do
+      term_records.where(enrollment_status: CURRENT_STATUSES).delete_all
+      @courses.each do |course|
+        term_records.create!(course: course, enrollment_status: 'registered')
+      end
+      moved = @student.planned_courses.where(course: @courses).delete_all
+      Result.new(registered: @courses.size, moved_from_plan: moved)
+    end
+  end
+
+  private
+
+  def term_records
+    @student.student_courses.where(academic_year: @year, semester: @semester)
+  end
+end
+
