@@ -304,20 +304,30 @@ class EnrollmentImportsTest < ActionDispatch::IntegrationTest
     assert_match 'もう一度PDFを選んでください', flash[:alert]
   end
 
-  test '履修時間割表として読めないPDFは、理由をつけて読み取り画面にもどす' do
-    message = '履修時間割表のPDFとして読み取れませんでした。'
-    parser_error = ->(_path) { raise EnrollmentTimetable::PdfParser::Error, message }
+  def upload_raising(error)
     file = Tempfile.new(['other', '.pdf'])
     file.write('%PDF-1.4')
     file.flush
-    EnrollmentTimetable::PdfParser.stub(:parse_pdf, parser_error) do
+    EnrollmentTimetable::PdfParser.stub(:parse_pdf, ->(_path) { raise error }) do
       post enrollment_import_path, params: { pdf: Rack::Test::UploadedFile.new(file.path, 'application/pdf') }
     end
+  ensure
+    file&.close!
+  end
+
+  test '履修時間割表として読めないPDFは、理由をつけて読み取り画面にもどす' do
+    message = '履修時間割表として読み取れませんでした。'
+    upload_raising(EnrollmentTimetable::PdfParser::Error.new(message))
 
     assert_redirected_to new_enrollment_import_path
     assert_equal message, flash[:alert]
-  ensure
-    file&.close!
+  end
+
+  test 'PDFを開けなかったときは、開発者向けの理由を出さずに読み取り画面にもどす' do
+    upload_raising(TimetableImport::PdfParser::Error.new('Ghostscript(gs)でPDFを読み取れませんでした。'))
+
+    assert_redirected_to new_enrollment_import_path
+    assert_equal 'PDFを開けませんでした。もう一度ダウンロードしてから選んでください。', flash[:alert]
   end
 end
 

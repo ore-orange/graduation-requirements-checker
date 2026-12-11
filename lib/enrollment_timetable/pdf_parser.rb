@@ -26,6 +26,8 @@ module EnrollmentTimetable
     TERM = /令和\s*(\d+)年度\s*(前期|後期)/
     CREDITS = /\A(\d+)単位\z/
     TOTAL_LABEL = '合計単位数'
+    NOT_TIMETABLE = '履修時間割表として読み取れませんでした。教務システムからダウンロードした「履修時間割表」のPDFを、' \
+                    'そのまま選んでください。写真やスキャンしたもの、印刷し直したもの、パスワード付きのPDFは読み取れません。'
     # 令和1年は2019年
     REIWA_OFFSET = 2018
 
@@ -63,10 +65,11 @@ module EnrollmentTimetable
 
     def all_spans = @pages.flatten
 
-    # 見出しの「令和 8年度 後期」を、[2026, '後期'] にする
+    # 見出しの「令和 8年度 後期」を、[2026, '後期'] にする。
+    # 見出しがないのは、ほかのPDF・写真やスキャン・印刷し直し・パスワード付きなど。どれかは見分けられないので、まとめて知らせる
     def term
       found = all_spans.lazy.filter_map { |span| span.text.match(TERM) }.first
-      raise Error, '履修時間割表のPDFとして読み取れませんでした。「令和○年度 前期／後期」の見出しが見つかりません。' unless found
+      raise Error, NOT_TIMETABLE unless found
 
       [REIWA_OFFSET + found[1].to_i, found[2]]
     end

@@ -31,8 +31,12 @@ class EnrollmentImportsController < ApplicationController
     @timing = term_timing(@term) if @term
     @registrable = REGISTRABLE_TIMINGS.include?(@timing)
     load_confirmation
-  rescue EnrollmentTimetable::PdfParser::Error, TimetableImport::PdfParser::Error => e
+  rescue EnrollmentTimetable::PdfParser::Error => e
     back_to_upload(e.message)
+  rescue TimetableImport::PdfParser::Error => e
+    # Ghostscript が失敗したとき。理由は開発者向けの文なので、ログにだけ残す
+    Rails.logger.warn("履修時間割表のPDFを開けませんでした: #{e.message}")
+    back_to_upload('PDFを開けませんでした。もう一度ダウンロードしてから選んでください。')
   end
 
   # 確認画面から送られた年度・学期と科目は、書き換えられていても困らないようにここで確かめ直す

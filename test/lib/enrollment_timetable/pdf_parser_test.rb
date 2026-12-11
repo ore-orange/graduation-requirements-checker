@@ -99,7 +99,7 @@ module EnrollmentTimetable
 
     test 'raises when the pdf has no term heading' do
       error = assert_raises(PdfParser::Error) { parse([span('授業時間配当表', 21, 16)]) }
-      assert_match '令和○年度', error.message
+      assert_match '教務システムからダウンロードした「履修時間割表」のPDFを、そのまま選んでください', error.message
     end
   end
 end
