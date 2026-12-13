@@ -92,8 +92,36 @@ class BoxPlanTest < ActionDispatch::IntegrationTest
     assert_select "[data-box-overview-row='#{@first.id}']", text: /大学英語/
   end
 
-  test '便覧のJSONが無い年度の学生が、ダッシュボードなどを開くと、履修計画表へ移り、準備中と出す' do
-    [root_path, requirements_path, profile_path].each do |path|
+  test 'ダッシュボードに、卒業要件全体と区分ごとの判定を、計画表に入れた講義で出す' do
+    add(@english, @first)
+    add(@german, @second)
+
+    get root_path
+
+    assert_response :success
+    assert_select '[data-assessment=total][data-status=unmet]', text: %r{\+6\s*/ 124 単位}
+    assert_select "[data-box-card='#{@language.id}'][data-status=unmet]" do
+      assert_select 'summary', text: %r{\+6\s*/ 12 単位.*あと 6 単位}m
+      assert_select "[data-box-detail='#{@first.id}'][data-status=unmet]", text: %r{4 / 8}
+      assert_select "[data-box-detail='#{@second.id}'][data-status=contribution]", text: /2 単位/
+    end
+  end
+
+  test '下の区分が足りていれば、親の区分と卒業要件のカードも充足になる' do
+    @set.update!(required_credits: 12)
+    third = Course.create!(name: '英語講読演習中級', course_number: 'GF102', credits: 4)
+    [@english, third].each { |course| add(course, @first) }
+    add(@german, @second)
+    add(Course.create!(name: 'ドイツ語入門Ⅱ', course_number: 'GF202', credits: 2), @second)
+
+    get root_path
+
+    assert_select "[data-box-card='#{@language.id}'][data-status=satisfied]"
+    assert_select '[data-assessment=total][data-status=satisfied]'
+  end
+
+  test '便覧のJSONが無い年度の学生が、卒業要件の確認などを開くと、履修計画表へ移り、準備中と出す' do
+    [requirements_path, profile_path].each do |path|
       get path
       assert_redirected_to plan_path
     end

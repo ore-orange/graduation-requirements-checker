@@ -21,5 +21,15 @@ module BoxPlansHelper
   def box_status_text(result)
     result.satisfied? ? '充足見込み' : "不足・あと#{credit_number(result.remaining)}単位"
   end
+
+  # ダッシュボードのカードとバー(dashboard/bar)に渡す値。計画表に入れた講義は、すべて青い「+」(履修中・予定)で出す。
+  def box_summary(result)
+    planned = result.credits
+    summary = { earned: 0, planned: planned, req: result.required, earned_pct: 0, planned_pct: 0,
+                status: result.satisfied? ? :satisfied : :unmet }
+    return summary unless result.required&.positive?
+
+    summary.merge(planned_pct: (planned.to_f / result.required * 100).round.clamp(0, 100))
+  end
 end
 
