@@ -1,0 +1,105 @@
+# frozen_string_literal: true
+
+require 'test_helper'
+
+# 手作りの卒業要件がある学生の履修計画表。行＝区分(箱)、学期ごとに講義を入れる。
+class BoxPlanTest < ActionDispatch::IntegrationTest
+  setup do
+    travel_to Date.new(2025, 10, 1) # 2025年入学の1年後期
+    host! 'localhost'
+    department = Faculty.create!(name: '工学部').departments.create!(name: '工学科')
+    @program = department.programs.create!(name: '知能情報コース', curriculum_slug: 'intelligent_informatics')
+    @set = RequirementSet.create!(program: @program, admission_year: 2025, required_credits: 124)
+    @language = @set.nodes.create!(name: '外国語', required_credits: 12)
+    @first = @set.nodes.create!(name: '第一外国語', parent: @language, required_credits: 8)
+    @second = @set.nodes.create!(name: '第二外国語', parent: @language)
+    user = User.create!(email: 'box-student@example.test', password: 'a-test-password')
+    @student = Student.create!(user: user, program: @program, admission_year: 2025)
+    @english = Course.create!(name: '大学英語', course_number: 'GF101', credits: 4)
+    @german = Course.create!(name: 'ドイツ語入門Ⅰ', course_number: 'GF201', credits: 2)
+    sign_in_as(user)
+  end
+
+  teardown { travel_back }
+
+  def add(course, node, term: '1-後期')
+    post plan_courses_path, params: { term: term, course_id: course.id, requirement_node_id: node.id }
+  end
+
+  test '便覧のJSONが無い年度でも、手作りの卒業要件があれば学生登録できる' do
+    user = User.create!(email: 'new-2025@example.test', password: 'a-test-password')
+
+    assert Student.new(user: user, program: @program, admission_year: 2025).valid?
+    assert_not Student.new(user: user, program: @program, admission_year: 2030).valid?
+    assert_includes @program.available_years, 2025
+  end
+
+  test '計画表の行は卒業要件の区分になり、講義を入れるのは一番下の区分だけ' do
+    get plan_path(term: '1-後期')
+
+    assert_response :success
+    assert_select "[data-box-group='#{@language.id}']", text: /外国語/
+    assert_select "[data-box-row='#{@first.id}']", text: /第一外国語/
+    assert_select "[data-box-row='#{@language.id}']", count: 0
+    assert_select '[data-box-overall]', text: /必要: 124単位以上.*不足・あと124単位/m
+  end
+
+  test '「＋ 講義を追加」を押した区分だけに、取り込んだ講義の一覧が出る' do
+    get plan_path(term: '1-後期', add_node: @first.id)
+
+    assert_select "[data-box-add-form='#{@first.id}'] option", count: 2
+    assert_select "[data-box-add-form='#{@second.id}']", count: 0
+  end
+
+  test '講義を区分に入れると、区分と親の単位が増え、足りているかが変わる' do
+    add(@english, @first)
+    assert_redirected_to plan_path(term: '1-後期')
+    add(@german, @second)
+
+    plan = @student.planned_courses.find_by!(course: @english)
+    assert_equal [@first, 2025, '後期'], [plan.requirement_node, plan.academic_year, plan.semester]
+
+    get plan_path(term: '1-後期')
+    assert_select "[data-box-row='#{@first.id}'] [data-plan]", text: /大学英語/
+    assert_select "[data-box-row='#{@first.id}'] th", text: /予定 4.*必要 8/m
+    assert_select "[data-box-group='#{@language.id}']", text: /領域要件: 12単位以上.*6 単位.*不足・あと6単位/m
+  end
+
+  test '一番下でない区分や、ほかの卒業要件の区分には入れられない' do
+    add(@english, @language)
+    assert_equal 0, @student.planned_courses.count
+
+    other = RequirementSet.create!(program: @program, admission_year: 2026).nodes.create!(name: '外国語')
+    add(@english, other)
+    assert_equal 0, @student.planned_courses.count
+    follow_redirect!
+    assert_select '[role=alert]', text: /区分を選んでください/
+  end
+
+  test '区分を消すと、入れた講義は「区分に入っていない講義」に移り、判定には数えない' do
+    add(@english, @first)
+    @first.destroy!
+
+    get plan_path(term: '1-後期')
+    assert_select '#unboxed-heading', text: '区分に入っていない講義'
+    assert_select '[data-box-overall]', text: /見込み算入: 0 単位/
+  end
+
+  test '一覧では、区分ごとに学期の列へ講義が並ぶ' do
+    add(@english, @first)
+
+    get plan_path(view: 'all')
+    assert_select "[data-box-overview-row='#{@first.id}']", text: /大学英語/
+  end
+
+  test '便覧のJSONが無い年度の学生が、ダッシュボードなどを開くと、履修計画表へ移り、準備中と出す' do
+    [root_path, requirements_path, profile_path].each do |path|
+      get path
+      assert_redirected_to plan_path
+    end
+    follow_redirect!
+    assert_response :success
+    assert_select '[role=status]', text: /準備中/
+  end
+end
+

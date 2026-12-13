@@ -25,8 +25,24 @@ module StudentWorkspace
     # 初回ログインの人。コースと入学年度を聞いてから本来の画面へ戻す。
     return redirect_to new_student_path if @student.nil?
 
-    @curriculum = @student.curriculum
-    @courses_by_key = @curriculum.fetch('courses').index_by { |course| course.fetch('key') }
+    # 手作りの卒業要件があれば、履修計画表はその区分(箱)で出す。便覧のJSONは無くてもよい。
+    @requirement_set = @student.requirement_set
+    @curriculum = @requirement_set ? optional_curriculum : @student.curriculum
+    @courses_by_key = (@curriculum ? @curriculum.fetch('courses') : []).index_by { |course| course.fetch('key') }
+  end
+
+  def optional_curriculum
+    @student.curriculum
+  rescue SetupIncomplete
+    nil
+  end
+
+  # 便覧のJSONで判定する画面(ダッシュボードなど)。手作りの卒業要件だけの学生には、まだ出せないので、
+  # 使える履修計画表へ移す。ログイン直後もトップ(ダッシュボード)に来るので、行き止まりにしない。
+  def require_json_curriculum
+    return if @curriculum
+
+    redirect_to plan_path, notice: 'この入学年度の卒業ダッシュボードは準備中です。履修計画表で、講義を卒業要件の区分に入れられます。'
   end
 
   def enrollments

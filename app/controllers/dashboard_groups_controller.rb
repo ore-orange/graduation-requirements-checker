@@ -5,6 +5,8 @@
 class DashboardGroupsController < ApplicationController
   include StudentWorkspace
 
+  before_action :require_json_curriculum
+
   def show
     @definition = StudentWorkspaceHelper::PLANNER_GROUPS.find { |group| group[:id] == params[:id] }
     return head :not_found if @definition.nil?

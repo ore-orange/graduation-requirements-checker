@@ -4,6 +4,8 @@
 class RequirementsController < ApplicationController
   include StudentWorkspace
 
+  before_action :require_json_curriculum
+
   def show; end
 end
 

@@ -11,11 +11,13 @@ class PlanCoursesController < ApplicationController
     @term = parse_term(params[:term])
     return back_to_plan(alert: '予定を追加する学期を、今の学期以降から選んでください。') unless @term && term_open?(@term)
 
-    course = selectable_course
-    return back_to_plan(alert: '追加できる科目を科目一覧から選択してください。') unless course
-    return back_to_plan(alert: 'この科目は修得済み・履修中、または追加済みです。') if unavailable_course?(course)
+    course = @requirement_set ? lecture_course : selectable_course
+    node = requirement_node
+    error = adding_error(course, node)
+    return back_to_plan(alert: error) if error
 
-    @student.planned_courses.create!(course: course, academic_year: term_year(@term), semester: @term[:semester])
+    @student.planned_courses.create!(course: course, requirement_node: node,
+                                     academic_year: term_year(@term), semester: @term[:semester])
     back_to_plan(notice: '今後の履修予定に追加しました。判定を更新しました。')
   rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique
     back_to_plan(alert: '科目を追加できませんでした。既に追加されていないか確認してください。')
@@ -61,6 +63,25 @@ class PlanCoursesController < ApplicationController
   def catalogue_pane_params
     pane, query, add_to = params.permit(:pane, :q, :add_to).values_at(:pane, :q, :add_to)
     pane == 'catalogue' ? { pane: pane, q: query.presence, add_to: add_to.presence }.compact : {}
+  end
+
+  def adding_error(course, node)
+    return '追加できる科目を科目一覧から選択してください。' unless course
+    return 'この科目は修得済み・履修中、または追加済みです。' if unavailable_course?(course)
+
+    '講義を入れる区分を選んでください。' if @requirement_set && node.nil?
+  end
+
+  # 手作りの卒業要件がある学生は、「講義登録」で取り込んだ講義から選ぶ。
+  def lecture_course
+    Course.find_by(id: params.permit(:course_id)[:course_id])
+  end
+
+  # 講義を入れる区分。手作りの卒業要件がない学生は使わない。一番下の区分かはモデルで確かめる。
+  def requirement_node
+    return unless @requirement_set
+
+    @requirement_set.nodes.find_by(id: params.permit(:requirement_node_id)[:requirement_node_id])
   end
 
   def selectable_course

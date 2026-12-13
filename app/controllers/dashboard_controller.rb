@@ -4,6 +4,8 @@
 class DashboardController < ApplicationController
   include StudentWorkspace
 
+  before_action :require_json_curriculum
+
   def show
     load_history
     load_plans
