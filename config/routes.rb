@@ -32,6 +32,9 @@ Rails.application.routes.draw do
 
   resources :plan_courses, only: %i[create destroy], path: 'plan/courses'
 
+  # 事務の方が手で作る卒業要件。区分(箱)を樹形図で足していく。
+  resources :requirement_sets, only: %i[index create show update destroy]
+
   resources :course_registrations, only: :index
   resources :timetable_uploads, only: %i[create show destroy] do
     member do

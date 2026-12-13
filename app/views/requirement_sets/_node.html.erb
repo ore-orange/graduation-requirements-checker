@@ -1,0 +1,26 @@
+<%# 区分1行。左に深さぶんの色の帯。入力欄も足す・消すボタンも、画面の1つのフォームから送る %>
+<li id="<%= dom_id(node) %>" class="group flex scroll-mt-24 items-stretch">
+  <%= requirement_indent(depth) %>
+  <div class="flex flex-1 flex-wrap items-center gap-3 border-b border-slate-100 px-3 py-3 hover:bg-slate-50">
+    <%= text_field_tag "nodes[#{node.id}][name]", node.name, required: true, maxlength: 100,
+                       'aria-label': '区分の名前',
+                       class: ['w-64 rounded border px-2 py-1', node.errors.any? ? 'border-red-500 bg-red-50' : 'border-slate-300',
+                               ('font-bold' if depth.zero?)] %>
+    <label class="flex items-center gap-1 text-sm text-slate-700">
+      <%= number_field_tag "nodes[#{node.id}][required_credits]", node.required_credits,
+                           min: 0, max: 999, 'aria-label': "#{node.name_was}の必要な単位数",
+                           class: 'w-20 rounded border border-slate-300 px-2 py-1 text-right' %>単位
+    </label>
+    <%= requirement_children_note(set, node) %>
+    <%# 足す・消すは行にマウスを乗せたときだけ出す(キーボードで移ったときも出す) %>
+    <span class="ml-auto flex gap-1 opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100">
+      <%= button_tag '＋', type: 'submit', name: 'add_under', value: node.id,
+                     title: 'この下に区分を足す', 'aria-label': "「#{node.name_was}」の下に区分を足す",
+                     class: 'size-8 rounded-lg border border-indigo-300 font-bold text-indigo-700 hover:bg-indigo-50' %>
+      <%= button_tag '×', type: 'submit', name: 'destroy_node', value: node.id,
+                     title: 'この区分を削除', 'aria-label': "「#{node.name_was}」を削除",
+                     data: { turbo_confirm: "「#{node.name_was}」と、その下の区分を削除します。よろしいですか?" },
+                     class: 'size-8 rounded-lg border border-red-300 font-bold text-red-700 hover:bg-red-50' %>
+    </span>
+  </div>
+</li>

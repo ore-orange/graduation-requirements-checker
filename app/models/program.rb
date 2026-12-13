@@ -5,6 +5,7 @@ class Program < ApplicationRecord
   has_many :students, dependent: :restrict_with_error
   # コース変更の履歴を持たせるための表。いまは未使用。
   has_many :student_program_assignments, dependent: :restrict_with_error
+  has_many :requirement_sets, dependent: :restrict_with_error
 
   # カリキュラムを用意していないコースは、選ばれても画面が出せないので選択肢に出さない。
   scope :selectable, -> { where.not(curriculum_slug: nil).includes(department: :faculty).order(:id) }
