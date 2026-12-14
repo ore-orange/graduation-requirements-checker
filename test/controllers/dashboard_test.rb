@@ -158,9 +158,8 @@ class DashboardTest < ActionDispatch::IntegrationTest
   end
 
   test '未修得の必修の対象年次は、学科の授業時間配当表から出す' do
-    course = Course.create!(name: '卒業研究Ⅰ', course_number: '工共401', credits: 3)
-    CourseOffering.create!(course: course, department: @student.department, semester: '前期', year: 2026,
-                           lecture_code: 'k00000401', grade_years: [2, 3, 4])
+    Course.create!(name: '卒業研究Ⅰ', course_number: '工共401', credits: 3, department: @student.department,
+                   semester: '前期', year: 2026, lecture_code: 'k00000401', grade_years: [2, 3, 4])
 
     get dashboard_group_path('required')
 
@@ -189,12 +188,10 @@ class DashboardTest < ActionDispatch::IntegrationTest
   end
 
   test '未修得の必修は、いちばん早い受講年次を対象年次として早い順に並べる' do
-    research = Course.create!(name: '卒業研究Ⅰ', course_number: '工共401', credits: 3)
-    seminar = Course.create!(name: 'セミナーⅠ', course_number: '工共405', credits: 1)
-    CourseOffering.create!(course: research, department: @student.department, semester: '前期', year: 2026,
-                           lecture_code: 'k00000401', grade_years: [4])
-    CourseOffering.create!(course: seminar, department: @student.department, semester: '前期', year: 2026,
-                           lecture_code: 'k00000405', grade_years: [2, 3, 4])
+    Course.create!(name: '卒業研究Ⅰ', course_number: '工共401', credits: 3, department: @student.department,
+                   semester: '前期', year: 2026, lecture_code: 'k00000401', grade_years: [4])
+    Course.create!(name: 'セミナーⅠ', course_number: '工共405', credits: 1, department: @student.department,
+                   semester: '前期', year: 2026, lecture_code: 'k00000405', grade_years: [2, 3, 4])
 
     # 2024年入学なので4年生。どちらの科目も対象になる
     travel_to(Date.new(2027, 10, 1)) { get dashboard_group_path('required') }
@@ -205,12 +202,10 @@ class DashboardTest < ActionDispatch::IntegrationTest
   end
 
   test '未修得の必修は、今の学年より上の科目を出さない' do
-    research = Course.create!(name: '卒業研究Ⅰ', course_number: '工共401', credits: 3)
-    seminar = Course.create!(name: 'セミナーⅠ', course_number: '工共405', credits: 1)
-    CourseOffering.create!(course: research, department: @student.department, semester: '前期', year: 2026,
-                           lecture_code: 'k00000401', grade_years: [4])
-    CourseOffering.create!(course: seminar, department: @student.department, semester: '前期', year: 2026,
-                           lecture_code: 'k00000405', grade_years: [3])
+    Course.create!(name: '卒業研究Ⅰ', course_number: '工共401', credits: 3, department: @student.department,
+                   semester: '前期', year: 2026, lecture_code: 'k00000401', grade_years: [4])
+    Course.create!(name: 'セミナーⅠ', course_number: '工共405', credits: 1, department: @student.department,
+                   semester: '前期', year: 2026, lecture_code: 'k00000405', grade_years: [3])
 
     # 2024年入学なので、2027年3月はまだ3年生。4年の科目は出さず、3年の科目は出す
     travel_to(Date.new(2027, 3, 31)) { get dashboard_group_path('required') }

@@ -36,7 +36,7 @@ class DashboardGroupsController < ApplicationController
 
     by_name = @courses_by_key.values.index_by { |course| course.fetch('name') }
     pairs = names.map { |name| [by_name.dig(name, 'number'), name] }
-    grades = CourseOffering.grade_years_by_course(pairs, department_id: @student.department&.id)
+    grades = Course.grade_years_by_course(pairs, department_id: @student.department&.id)
     sort_by_grade(pairs.map { |number, name| missing_course_row(name, grades.fetch([number, name], [])) })
   end
 
