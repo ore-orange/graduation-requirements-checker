@@ -25,7 +25,7 @@ class SampleStudent
     enrollments = JSON.parse(Rails.root.join(ENROLLMENTS_PATH).read).fetch('enrollments')
 
     ActiveRecord::Base.transaction do
-      courses = import_courses(curriculum.fetch('courses'))
+      courses = import_courses(curriculum.fetch('courses'), enrollments)
       student = find_or_create_student
       import_enrollments(student, courses, enrollments)
       student
@@ -35,12 +35,17 @@ class SampleStudent
   class << self
     private
 
-    def import_courses(entries)
+    # 便覧の科目すべてを、講義登録された開講として用意する。
+    # 履修記録のある科目は履修した年度・学期、ほかの科目は入学した年度の前期の開講にする。
+    def import_courses(entries, enrollments)
+      terms = enrollments.to_h { |row| [row.fetch('course_key'), row.values_at('academic_year', 'semester')] }
       entries.to_h do |entry|
-        course = Course.find_or_initialize_by(curriculum_key: entry.fetch('key'))
-        course.update!(course_number: entry.fetch('number'), name: entry.fetch('name'),
-                       credits: entry.fetch('credits'))
-        [course.curriculum_key, course]
+        key = entry.fetch('key')
+        year, semester = terms.fetch(key, [ADMISSION_YEAR, '前期'])
+        course = Course.find_or_initialize_by(lecture_code: "sample-#{key}")
+        course.update!(curriculum_key: key, course_number: entry.fetch('number'), name: entry.fetch('name'),
+                       credits: entry.fetch('credits'), year: year, semester: semester)
+        [key, course]
       end
     end
 

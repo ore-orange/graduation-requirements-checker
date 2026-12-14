@@ -34,6 +34,15 @@ class Course < ApplicationRecord
   validates :year, numericality: { only_integer: true, greater_than_or_equal_to: 1, less_than_or_equal_to: 9999 },
                    allow_nil: true
 
+  # 科目番号ごとに、講義登録された開講を1件ずつ返す。{ '知能326' => Course } の形で、講義の無い番号は入らない。
+  # 年度・学期を渡すとその学期の開講を優先し、無ければいちばん新しい年度の開講にする。
+  # 同じ科目かどうかは科目番号で決めるので、どの開講を指しても判定は変わらない。
+  def self.offerings_by_number(numbers, year: nil, semester: nil)
+    newest_first = offered.where(course_number: numbers.compact).sort_by { |course| [-course.year.to_i, course.id] }
+    in_term, others = newest_first.partition { |course| course.year == year && course.semester == semester }
+    (in_term + others).uniq(&:course_number).index_by(&:course_number)
+  end
+
   # 科目番号と科目名ごとの受講年次。同じ科目が何年度ぶんも取り込まれていれば、いちばん新しい年度の値を使う。
   # 学科を渡すと、その学科と学科の無い開講だけを見る。他学科の配当表の年次が混ざらないようにするため。
   # courses は [科目番号, 科目名] の配列。
