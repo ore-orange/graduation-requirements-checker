@@ -80,7 +80,8 @@
 
               <!-- この学期の科目。追加できる行は、カードの並びの最後に追加の枠を置く -->
               <%
-                catalogue_in_row, selectable_in_row = row_catalogue_courses(row, @curriculum.fetch('courses'), @unavailable_numbers)
+                catalogue_in_row = row_catalogue_courses(row, @curriculum.fetch('courses'))
+                selectable_in_row = row_selectable_courses(row, @offered_courses, @unavailable_numbers)
                 can_add = @term_open && selectable_in_row.any?
               %>
               <td class="p-2.5">

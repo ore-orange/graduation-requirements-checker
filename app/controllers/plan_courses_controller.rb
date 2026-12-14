@@ -64,21 +64,15 @@ class PlanCoursesController < ApplicationController
   end
 
   def selectable_course
-    key = params.permit(:course_key)[:course_key]
-    find_catalogue_course(key) if key.is_a?(String)
+    number = params.permit(:course_key)[:course_key]
+    find_offered_course(number) if number.is_a?(String)
   end
 
-  # 便覧の科目は、予定に入れるときに初めて courses の行を作る。
-  # 元の値は便覧(カリキュラムJSON)が持っていて、courses の行は予定の参照先として要るだけ。
-  def find_catalogue_course(key)
-    catalogue_course = @courses_by_key[key]
-    return unless catalogue_course && catalogue_course['selectable'] == true
+  # 便覧で選べて、講義登録もされている科目。courses の行は講義登録だけが作るので、ここでは探すだけ。
+  def find_offered_course(number)
+    return unless @courses_by_number.dig(number, 'selectable') == true
 
-    Course.find_or_create_by!(curriculum_key: key) do |course|
-      course.course_number = catalogue_course['number']
-      course.name = catalogue_course.fetch('name')
-      course.credits = catalogue_course['credits']
-    end
+    Course.offerings_by_number([number])[number]
   end
 
   # 自由入力の科目は以前に追加された予定だけが残っている。その最後の予定を消したら科目も消す
@@ -89,10 +83,11 @@ class PlanCoursesController < ApplicationController
     course.destroy!
   end
 
+  # 同じ科目でも年度・学期ごとに courses の行が違うので、行ではなく科目番号で比べる
   def unavailable_course?(course)
-    enrollments.any? do |enrollment|
-      enrollment.course_id == course.id && BLOCKED_STATUSES.include?(enrollment.enrollment_status)
-    end || @student.planned_courses.exists?(course_id: course.id)
+    same_course = { courses: { course_number: course.course_number } }
+    @student.student_courses.joins(:course).exists?(enrollment_status: BLOCKED_STATUSES, **same_course) ||
+      @student.planned_courses.joins(:course).exists?(same_course)
   end
 end
 

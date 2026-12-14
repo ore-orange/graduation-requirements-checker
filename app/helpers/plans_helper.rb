@@ -33,10 +33,14 @@ module PlansHelper
 
   def planner_subtotal_for(row_id) = PLANNER_SUBTOTALS.find { |subtotal| subtotal[:row_ids].include?(row_id) }
 
-  # 区分の行で、便覧から選べる科目と、そのうちまだ修得・履修中・追加済みでない科目
-  def row_catalogue_courses(row, courses, unavailable_numbers)
-    catalogue = courses.select { |c| row[:categories].include?(c['category']) && c['selectable'] == true }
-    [catalogue, catalogue.select { |c| unavailable_numbers.exclude?(c['number']) }]
+  # 区分の行で、便覧から選べる科目
+  def row_catalogue_courses(row, courses)
+    courses.select { |c| row[:categories].include?(c['category']) && c['selectable'] == true }
+  end
+
+  # 区分の行で、追加できる科目。講義登録されていて、まだ修得・履修中・追加済みでないもの
+  def row_selectable_courses(row, offered_courses, unavailable_numbers)
+    row_catalogue_courses(row, offered_courses).reject { |c| unavailable_numbers.include?(c['number']) }
   end
 end
 

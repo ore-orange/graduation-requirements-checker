@@ -17,9 +17,9 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
     sign_in_as(@student.user)
     @curriculum = CurriculumRepository.find(curriculum: 'intelligent_informatics', admission_year: 2024)
     @courses = @curriculum.fetch('courses')
-    @occupied_keys = @student.student_courses.where(enrollment_status: %w[completed registered in_progress])
-                             .joins(:course).pluck('courses.curriculum_key')
-    @candidate = @courses.find { |course| course['selectable'] == true && @occupied_keys.exclude?(course['key']) }
+    @occupied_numbers = @student.student_courses.where(enrollment_status: %w[completed registered in_progress])
+                                .joins(:course).pluck('courses.course_number')
+    @candidate = @courses.find { |course| course['selectable'] == true && @occupied_numbers.exclude?(course['number']) }
   end
 
   teardown do
@@ -113,7 +113,7 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
     original_projected_credits = BigDecimal(assessment_attributes.fetch('data-projected-credits'))
 
     assert_difference '@student.planned_courses.count', 1 do
-      post plan_courses_path, params: { course_key: @candidate.fetch('key'), term: CURRENT_TERM }
+      post plan_courses_path, params: { course_key: @candidate.fetch('number'), term: CURRENT_TERM }
     end
     assert_response :see_other
     assert_redirected_to plan_path(term: CURRENT_TERM)
@@ -152,10 +152,12 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
     assert_equal 'unmet', group_attributes('required_all').fetch('data-projected-status')
     original_actual = assessment_attributes.fetch('data-counted-credits')
     initial_credits = BigDecimal(assessment_attributes.fetch('data-projected-credits'))
-    future_required = @courses.select { |course| course['required'] && @occupied_keys.exclude?(course.fetch('key')) }
+    future_required = @courses.select do |course|
+      course['required'] && @occupied_numbers.exclude?(course.fetch('number'))
+    end
 
     future_required.each do |course|
-      post plan_courses_path, params: { course_key: course.fetch('key'), term: CURRENT_TERM }
+      post plan_courses_path, params: { course_key: course.fetch('number'), term: CURRENT_TERM }
       assert_response :see_other
     end
 
@@ -177,7 +179,7 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
   test 'rejects completed current duplicate unknown and nonselectable courses' do
     prohibited = @courses.find { |course| course['selectable'] != true }
     assert_not_nil prohibited
-    keys = @occupied_keys + [prohibited.fetch('key'), 'not-a-catalogue-course', nil, ['not-a-string']]
+    keys = @occupied_numbers + [prohibited.fetch('number'), 'not-a-catalogue-course', nil, ['not-a-string']]
     keys.each do |key|
       assert_no_difference 'PlannedCourse.count' do
         post plan_courses_path, params: { course_key: key, term: CURRENT_TERM }
@@ -186,9 +188,9 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
       assert_redirected_to plan_path(term: CURRENT_TERM)
     end
 
-    post plan_courses_path, params: { course_key: @candidate.fetch('key'), term: CURRENT_TERM }
+    post plan_courses_path, params: { course_key: @candidate.fetch('number'), term: CURRENT_TERM }
     assert_no_difference 'PlannedCourse.count' do
-      post plan_courses_path, params: { course_key: @candidate.fetch('key'), term: CURRENT_TERM }
+      post plan_courses_path, params: { course_key: @candidate.fetch('number'), term: CURRENT_TERM }
     end
     assert_response :see_other
   end
@@ -204,7 +206,7 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
     assert_response :not_found
     assert foreign_plan.reload.persisted?
 
-    request_params = { course_key: @candidate.fetch('key'), term: CURRENT_TERM, student_id: other.id,
+    request_params = { course_key: @candidate.fetch('number'), term: CURRENT_TERM, student_id: other.id,
                        account: other.user.email }
 
     assert_difference '@student.planned_courses.count', 1 do
@@ -221,9 +223,9 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
     name = @candidate.fetch('name')
     get plan_path, params: { pane: 'catalogue', q: name }
     assert_response :success
-    assert_select "[data-catalogue-key='#{@candidate.fetch('key')}']", count: 1
+    assert_select "[data-catalogue-key='#{@candidate.fetch('number')}']", count: 1
     @courses.reject { |course| catalogue_text(course).include?(name.downcase) }.each do |course|
-      assert_select "[data-catalogue-key='#{course.fetch('key')}']", count: 0
+      assert_select "[data-catalogue-key='#{course.fetch('number')}']", count: 0
     end
     # 区分がわからない科目を調べるための検索なので、区分で絞り込む欄は置かない
     assert_select "#catalogue [name='category']", count: 0
@@ -265,7 +267,7 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
     assert_equal before, assessment_attributes
 
     assert_difference '@student.planned_courses.count', 1 do
-      post plan_courses_path, params: { course_key: @candidate.fetch('key'), term: CURRENT_TERM }
+      post plan_courses_path, params: { course_key: @candidate.fetch('number'), term: CURRENT_TERM }
     end
     assert_response :see_other
     assert_equal 'failed', failed.reload.enrollment_status
@@ -309,7 +311,7 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
     assert_redirected_to new_student_path
 
     assert_no_difference 'PlannedCourse.count' do
-      post plan_courses_path, params: { course_key: @candidate.fetch('key'), term: CURRENT_TERM }
+      post plan_courses_path, params: { course_key: @candidate.fetch('number'), term: CURRENT_TERM }
     end
     assert_redirected_to new_student_path
   end
@@ -363,7 +365,7 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
 
   test '学期のボタンに、その学期の修得・履修中・予定の単位の合計を出す' do
     course = @courses.find do |c|
-      c['selectable'] == true && @occupied_keys.exclude?(c['key']) && c['credits'].to_d == 2
+      c['selectable'] == true && @occupied_numbers.exclude?(c['number']) && c['credits'].to_d == 2
     end
     @student.planned_courses.create!(course: course_record(course), academic_year: 2027, semester: '後期')
 
@@ -409,7 +411,7 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
 
   test '一覧から追加・削除すると一覧に戻る' do
     assert_difference '@student.planned_courses.count', 1 do
-      post plan_courses_path, params: { course_key: @candidate.fetch('key'), term: '4-前期', view: 'all' }
+      post plan_courses_path, params: { course_key: @candidate.fetch('number'), term: '4-前期', view: 'all' }
     end
     assert_redirected_to plan_path(view: 'all')
     plan = @student.planned_courses.find_by!(course: course_record(@candidate))
@@ -422,7 +424,7 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
   end
 
   test '追加・削除の結果は、一覧でも学期の画面でも固定のメッセージで出す' do
-    post plan_courses_path, params: { course_key: @candidate.fetch('key'), term: '4-前期', view: 'all' }
+    post plan_courses_path, params: { course_key: @candidate.fetch('number'), term: '4-前期', view: 'all' }
     follow_redirect!
     assert_select '[role="status"][data-controller="toast"]', text: /追加しました/, count: 1
 
@@ -433,7 +435,7 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
   end
 
   test '一覧で失敗したときは、閉じるまで残る固定のメッセージで出す' do
-    post plan_courses_path, params: { course_key: @candidate.fetch('key'), term: '3-前期', view: 'all' }
+    post plan_courses_path, params: { course_key: @candidate.fetch('number'), term: '3-前期', view: 'all' }
     follow_redirect!
 
     assert_select '[role="alert"][data-controller="toast"]', count: 1
@@ -453,7 +455,7 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
 
   test '一覧からでも過去の学期には追加できない' do
     assert_no_difference '@student.planned_courses.count' do
-      post plan_courses_path, params: { course_key: @candidate.fetch('key'), term: '3-前期', view: 'all' }
+      post plan_courses_path, params: { course_key: @candidate.fetch('number'), term: '3-前期', view: 'all' }
     end
     assert_redirected_to plan_path(view: 'all')
   end
@@ -490,7 +492,7 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
   end
 
   test '学期を指定して追加した予定は、その学期の表にだけ出る' do
-    post plan_courses_path, params: { course_key: @candidate.fetch('key'), term: '4-前期' }
+    post plan_courses_path, params: { course_key: @candidate.fetch('number'), term: '4-前期' }
     assert_redirected_to plan_path(term: '4-前期')
     plan = @student.planned_courses.find_by!(course: course_record(@candidate))
     assert_equal [2027, '前期'], [plan.academic_year, plan.semester]
@@ -504,13 +506,13 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
 
   test '今の学期には予定を追加でき、過去の学期と読めない学期には追加できない' do
     assert_no_difference '@student.planned_courses.count' do
-      post plan_courses_path, params: { course_key: @candidate.fetch('key'), term: '3-前期' }
+      post plan_courses_path, params: { course_key: @candidate.fetch('number'), term: '3-前期' }
       assert_redirected_to plan_path(term: '3-前期')
-      post plan_courses_path, params: { course_key: @candidate.fetch('key'), term: '9-夏期' }
+      post plan_courses_path, params: { course_key: @candidate.fetch('number'), term: '9-夏期' }
       assert_redirected_to plan_path
     end
 
-    post plan_courses_path, params: { course_key: @candidate.fetch('key'), term: '3-後期' }
+    post plan_courses_path, params: { course_key: @candidate.fetch('number'), term: '3-後期' }
     plan = @student.planned_courses.find_by!(course: course_record(@candidate))
     assert_equal [2026, '後期'], [plan.academic_year, plan.semester]
   end
@@ -561,34 +563,67 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
 
   test '学期を指定しない追加は断る' do
     assert_no_difference 'PlannedCourse.count' do
-      post plan_courses_path, params: { course_key: @candidate.fetch('key') }
+      post plan_courses_path, params: { course_key: @candidate.fetch('number') }
     end
     assert_redirected_to plan_path
     follow_redirect!
     assert_select '#unscheduled', count: 0
   end
 
-  test '便覧にあって coursesに無い科目も、予定に追加できる' do
-    fresh = unpersisted_candidate
+  test '講義登録されていない科目は、便覧にあっても選択肢に出さず、送っても追加しない' do
+    number = @candidate.fetch('number')
+    get plan_path(term: '4-前期', pane: 'catalogue')
+    assert_select "[data-catalogue-key='#{number}']", count: 1
+    assert_select "select[name='course_key'] option[value='#{number}']", count: 1
 
-    assert_difference ['@student.planned_courses.count', 'Course.count'], 1 do
-      post plan_courses_path, params: { course_key: fresh.fetch('key'), term: CURRENT_TERM }
+    course_record(@candidate).destroy!
+
+    get plan_path(term: '4-前期', pane: 'catalogue')
+    assert_select "[data-catalogue-key='#{number}']", count: 0
+    assert_select "select[name='course_key'] option[value='#{number}']", count: 0
+    get plan_path(view: 'all')
+    assert_select "select[name='course_key'] option[value='#{number}']", count: 0
+
+    assert_no_difference ['PlannedCourse.count', 'Course.count'] do
+      post plan_courses_path, params: { course_key: number, term: CURRENT_TERM }
     end
-
-    assert_redirected_to plan_path(term: CURRENT_TERM)
-    course = Course.find_by!(curriculum_key: fresh.fetch('key'))
-    assert_equal [fresh.fetch('name'), fresh['number'], fresh['credits']],
-                 [course.name, course.course_number, course.credits]
+    assert_equal '追加できる科目を科目一覧から選択してください。', flash[:alert]
   end
 
-  test '便覧のパネルは、coursesに無い科目も追加できるものとして出す' do
-    fresh = unpersisted_candidate
+  test '講義コードの無い行しか無い科目は、講義登録済みとみなさない' do
+    course_record(@candidate).update!(lecture_code: nil, semester: nil, year: nil)
 
-    get plan_path(term: '4-前期', pane: 'catalogue', q: fresh.fetch('name'))
+    get plan_path(term: '4-前期', pane: 'catalogue')
+
+    assert_select "[data-catalogue-key='#{@candidate.fetch('number')}']", count: 0
+  end
+
+  test '別の年度の講義として修得・予定した科目は、二重に追加できない' do
+    taken = @student.student_courses.find_by!(enrollment_status: 'completed').course
+    planned = course_record(@candidate)
+    @student.planned_courses.create!(course: planned, **PLAN_TERM)
+
+    [taken, planned].each_with_index do |course, index|
+      Course.create!(course_number: course.course_number, name: course.name, credits: course.credits,
+                     year: 2027, semester: '前期', lecture_code: "k-new-#{index}")
+      assert_no_difference 'PlannedCourse.count' do
+        post plan_courses_path, params: { course_key: course.course_number, term: CURRENT_TERM }
+      end
+      assert_equal 'この科目は修得済み・履修中、または追加済みです。', flash[:alert]
+    end
+  end
+
+  test '講義が1件も登録されていなければ、追加できない理由を出す' do
+    @student.student_courses.destroy_all
+    Course.destroy_all
+
+    get plan_path(term: '4-前期', pane: 'catalogue')
 
     assert_response :success
-    assert_select "[data-catalogue-key='#{fresh.fetch('key')}'] input[type='submit'][value='4年 前期に追加']",
-                  count: 1
+    assert_select '#catalogue', text: /講義がまだ登録されていません/
+    assert_select "[data-add-course='health'] [data-no-selectable-course='not_offered']",
+                  text: 'この区分には、講義登録済みで追加できる科目がありません'
+    assert_select "[data-add-course='free'] [data-no-selectable-course='no_catalogue']", count: 1
   end
 
   private
@@ -603,19 +638,8 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
   end
 
   def course_record(course)
-    Course.find_by!(curriculum_key: course.fetch('key'))
-  end
-
-  # 便覧にはあるが coursesに行が無い科目。本番のDBには便覧由来の行を作る仕組みが無いので、
-  # 1件も無い状態から追加することになる。
-  def unpersisted_candidate
-    fresh = @courses.find do |course|
-      course['selectable'] == true && @occupied_keys.exclude?(course.fetch('key')) &&
-        !StudentCourse.joins(:course).exists?(courses: { curriculum_key: course.fetch('key') })
-    end
-    assert_not_nil fresh, '便覧に、履修履歴から参照されていない選択可能な科目がある前提'
-    Course.find_by(curriculum_key: fresh.fetch('key'))&.destroy!
-    fresh
+    number = course.fetch('number')
+    Course.offerings_by_number([number]).fetch(number)
   end
 
   # 卒業ダッシュボードの合計表示。実績と見込みを1要素にまとめて持つ。
@@ -671,10 +695,10 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
 
   test '便覧カタログから追加すると、見ている学期の予定になる' do
     get plan_path(term: '4-前期', pane: 'catalogue')
-    assert_select "[data-catalogue-key='#{@candidate.fetch('key')}'] input[type='submit'][value='4年 前期に追加']"
-    assert_select "[data-catalogue-key='#{@candidate.fetch('key')}'] input[name='term'][value='4-前期']"
+    assert_select "[data-catalogue-key='#{@candidate.fetch('number')}'] input[type='submit'][value='4年 前期に追加']"
+    assert_select "[data-catalogue-key='#{@candidate.fetch('number')}'] input[name='term'][value='4-前期']"
 
-    post plan_courses_path, params: { course_key: @candidate.fetch('key'), term: '4-前期' }
+    post plan_courses_path, params: { course_key: @candidate.fetch('number'), term: '4-前期' }
     assert_redirected_to plan_path(term: '4-前期')
     plan = @student.planned_courses.find_by!(course: course_record(@candidate))
     assert_equal [2027, '前期'], [plan.academic_year, plan.semester]
@@ -698,7 +722,7 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
 
     assert_select 'aside#catalogue', count: 1
     category = @candidate.fetch('category')
-    assert_select "[data-catalogue-key='#{@candidate.fetch('key')}'] [data-catalogue-category]",
+    assert_select "[data-catalogue-key='#{@candidate.fetch('number')}'] [data-catalogue-category]",
                   text: StudentWorkspaceHelper::CATEGORY_LABELS.fetch(category, category)
     assert_select "a[data-catalogue-toggle='close'][href=?]", plan_path(term: '4-前期'), text: /便覧を閉じる/
   end
@@ -722,7 +746,7 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
       # 検索しても一覧のまま
       assert_select "form[method='get'] input[name='view'][value='all']", count: 1
       assert_select "form[method='get'] input[name='term']", count: 0
-      assert_select "[data-catalogue-key='#{@candidate.fetch('key')}']", count: 1
+      assert_select "[data-catalogue-key='#{@candidate.fetch('number')}']", count: 1
     end
   end
 
@@ -736,7 +760,7 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
   end
 
   test '一覧の便覧のパネルから追加すると、今の学期の予定になり、パネルを開いた一覧に戻る' do
-    key = @candidate.fetch('key')
+    key = @candidate.fetch('number')
     get plan_path(view: 'all', pane: 'catalogue')
     current = css_select('[data-term-current]').first['data-term-button']
     assert_select "[data-catalogue-key='#{key}'] form" do
@@ -767,7 +791,7 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
   end
 
   test '一覧の便覧のパネルで選んだ学期に追加でき、選んだ学期は追加のあとも残る' do
-    key = @candidate.fetch('key')
+    key = @candidate.fetch('number')
     get plan_path(view: 'all', pane: 'catalogue', add_to: '4-後期')
     assert_select '[data-catalogue-add-to] option[selected][value=?]', '4-後期', count: 1
     assert_select "[data-catalogue-key='#{key}'] form" do
@@ -778,7 +802,7 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
 
     post plan_courses_path, params: { course_key: key, term: '4-後期', view: 'all', pane: 'catalogue', add_to: '4-後期' }
     assert_redirected_to plan_path(view: 'all', pane: 'catalogue', add_to: '4-後期')
-    assert_equal '後期', @student.planned_courses.joins(:course).find_by!(courses: { curriculum_key: key }).semester
+    assert_equal '後期', @student.planned_courses.joins(:course).find_by!(courses: { course_number: key }).semester
   end
 
   test '一覧の便覧のパネルの追加先に、過去の学期や読めない値を指定されたら、今の学期にする' do
@@ -795,7 +819,7 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
   end
 
   test '便覧のパネルから追加・削除しても、パネルは開いたままで検索語も残る' do
-    key = @candidate.fetch('key')
+    key = @candidate.fetch('number')
     query = @candidate.fetch('name')
     get plan_path(term: '4-前期', pane: 'catalogue', q: query)
     assert_select "[data-catalogue-key='#{key}'] form" do
@@ -818,12 +842,12 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
     get plan_path(term: '4-前期')
     assert_select "input[name='pane']", count: 0
 
-    post plan_courses_path, params: { course_key: @candidate.fetch('key'), term: '4-前期', pane: 'other', q: 'x' }
+    post plan_courses_path, params: { course_key: @candidate.fetch('number'), term: '4-前期', pane: 'other', q: 'x' }
     assert_redirected_to plan_path(term: '4-前期')
   end
 
   test '追加・削除のあとは、送ってきた計画表のページにそのまま戻る' do
-    key = @candidate.fetch('key')
+    key = @candidate.fetch('number')
     # 学期の指定なしで開いたページからは、学期の指定なしの URL に戻る（URL が変わらないのでスクロール位置が保たれる）
     post plan_courses_path, params: { course_key: key, term: CURRENT_TERM }, headers: { 'Referer' => plan_url }
     assert_redirected_to plan_path
@@ -835,7 +859,7 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
   end
 
   test '送ってきたページが計画表でないときは、フォームの項目から戻る先を決める' do
-    key = @candidate.fetch('key')
+    key = @candidate.fetch('number')
     [root_url, "https://evil.example#{requirements_path}", 'not a url'].each do |sent_from|
       post plan_courses_path, params: { course_key: key, term: '4-前期' }, headers: { 'Referer' => sent_from }
       assert_redirected_to plan_path(term: '4-前期')
