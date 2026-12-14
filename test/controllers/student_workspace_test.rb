@@ -71,6 +71,41 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
     assert_select 'form[action*="student_courses"]', count: 0
   end
 
+  test 'デモの学生の判定結果は、科目の照合方法によらず変わらない' do
+    get root_path
+
+    totals = assessment_attributes
+    assert_equal %w[unmet unmet], totals.values_at('data-status', 'data-actual-status')
+    assert_equal [85, 91], totals.values_at('data-counted-credits', 'data-projected-credits').map(&:to_d)
+  end
+
+  test '配当表から取り込んだ講義は、科目番号で便覧の区分に入り、見込みに算入される' do
+    get root_path
+    before = assessment_attributes.fetch('data-projected-credits').to_d
+    plan = @student.planned_courses.create!(course: imported_lecture(@candidate), **PLAN_TERM)
+    row = StudentWorkspaceHelper::PLANNER_GROUPS.flat_map { |group| group[:rows] }
+                                                .find { |item| item[:categories].include?(@candidate['category']) }
+
+    get plan_path
+    assert_select "[data-planner-row='#{row[:id]}'] [data-plan='#{plan.id}']", count: 1
+
+    get root_path
+    assert_equal before + @candidate['credits'], assessment_attributes.fetch('data-projected-credits').to_d
+  end
+
+  test '科目番号の無い講義は、便覧の番号の無い科目と取り違えず要確認にする' do
+    lecture = Course.create!(name: '番号の無い講義', credits: 2, year: 2026, semester: '後期', lecture_code: 'k-no-number')
+    plan = @student.planned_courses.create!(course: lecture, **PLAN_TERM)
+
+    get plan_path
+    assert_response :success
+    assert_select "[data-planner-row] [data-plan='#{plan.id}']", count: 0
+    assert_select "[data-plan='#{plan.id}']", text: /2 単位/, count: 1
+
+    get root_path
+    assert_equal 'needs_review', assessment_attributes.fetch('data-status')
+  end
+
   test 'adds persists restores and removes a planned course without changing history' do
     original_history = @student.student_courses.order(:id).map(&:attributes)
     get root_path
@@ -86,7 +121,7 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
 
     get plan_path
     assert_response :success
-    assert_select "[data-plan='#{plan.id}'][data-course-key='#{@candidate.fetch('key')}']", count: 1
+    assert_select "[data-plan='#{plan.id}'][data-course-key='#{@candidate.fetch('number')}']", count: 1
 
     get root_path
     assert_equal original_actual, assessment_attributes.fetch('data-counted-credits')
@@ -248,11 +283,11 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
   test '保存済みの自由入力の予定は要確認として判定し、削除すると科目も片付ける' do
     get root_path
     original_actual = assessment_attributes.fetch('data-counted-credits')
-    course = Course.create!(curriculum_key: 'custom:free:legacy', name: '他学部情報法特論', credits: 2)
+    course = Course.create!(course_number: 'custom:free:legacy', name: '他学部情報法特論', credits: 2)
     plan = @student.planned_courses.create!(course: course, **PLAN_TERM)
 
     get plan_path
-    assert_select "[data-plan='#{plan.id}']", text: /要確認/, count: 1
+    assert_select "[data-plan='#{plan.id}']", text: /自由入力\s+\(要確認\)/, count: 1
 
     get root_path
     assert_equal original_actual, assessment_attributes.fetch('data-counted-credits')
@@ -406,8 +441,8 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
   end
 
   test '単位が不明な予定のカードは、学期の画面でも一覧でも未確認と出す' do
-    course = @courses.find { |c| c['key'] == 'informatics_special_lecture_5' }
-    plan = @student.planned_courses.create!(course: course_record(course), **PLAN_TERM)
+    course = Course.create!(name: '単位が未定の講義', year: 2026, semester: '後期', lecture_code: 'k-no-credits')
+    plan = @student.planned_courses.create!(course: course, **PLAN_TERM)
 
     get plan_path(term: CURRENT_TERM)
     assert_select "[data-plan='#{plan.id}']", text: /未確認/, count: 1
@@ -560,6 +595,12 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
 
   # 便覧カタログの検索が見る文字（科目名・科目番号・キー）を小文字でつなげたもの
   def catalogue_text(course) = course.values_at('name', 'number', 'key').compact.join(' ').downcase
+
+  # 講義登録（配当表の取り込み）で入る形の講義。便覧のキーは持たない
+  def imported_lecture(course, year: 2026, semester: '後期', code: 'k-imported')
+    Course.create!(course_number: course.fetch('number'), name: course.fetch('name'), credits: course.fetch('credits'),
+                   year: year, semester: semester, lecture_code: code)
+  end
 
   def course_record(course)
     Course.find_by!(curriculum_key: course.fetch('key'))

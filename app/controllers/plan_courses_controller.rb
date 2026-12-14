@@ -83,7 +83,7 @@ class PlanCoursesController < ApplicationController
 
   # 自由入力の科目は以前に追加された予定だけが残っている。その最後の予定を消したら科目も消す
   def cleanup_custom_course(course)
-    return unless course.curriculum_key.to_s.start_with?('custom:')
+    return unless helpers.custom_course?(course.course_number)
     return if course.planned_courses.exists? || course.student_courses.exists?
 
     course.destroy!
