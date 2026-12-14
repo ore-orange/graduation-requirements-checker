@@ -4,11 +4,11 @@
   totals_match = @result.total_credits == read_total
   # 行ごとの状態。matched でも修得済みなら登録しない
   rows = @matches.map do |match|
-    completed = match.status == :matched && @completed_course_ids.include?(match.course.id)
+    completed = match.status == :matched && @completed_numbers.include?(match.course.course_number)
     { match: match, status: completed ? :completed : match.status }
   end
-  ready = rows.select { |row| row[:status] == :matched }.map { |row| row[:match].course }.uniq
-  ready_credits = ready.sum { |course| @courses_by_key.dig(course.curriculum_key, 'credits').to_f }
+  ready = rows.select { |row| row[:status] == :matched }.map { |row| row[:match].course }.uniq(&:course_number)
+  ready_credits = ready.sum { |course| @courses_by_number.dig(course.course_number, 'credits').to_f }
   # 科目が1つもなくても「科目を足す」で足せるので、押せるようにしておく（足していなければ画面で止める）
   can_register = @registrable
 %>
@@ -76,8 +76,8 @@
 
       <%# 「変更」「科目を足す」で科目を選ぶときの候補。打った文字で絞られる（ブラウザの機能） %>
       <datalist id="course-choices">
-        <% @choices.each do |label, key| %>
-          <option value="<%= label %>" data-credits="<%= @courses_by_key.dig(key, 'credits') %>"></option>
+        <% @choices.each do |label, number| %>
+          <option value="<%= label %>" data-credits="<%= @courses_by_number.dig(number, 'credits') %>"></option>
         <% end %>
       </datalist>
 

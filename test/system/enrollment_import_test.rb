@@ -92,7 +92,7 @@ class EnrollmentImportTest < ApplicationSystemTestCase
 
     records = SampleStudent.student.student_courses.where(academic_year: 2026, semester: '後期',
                                                           enrollment_status: 'registered')
-    assert_equal %w[intelligent_robotics network_security], records.map { |record| record.course.curriculum_key }.sort
+    assert_equal %w[知能331 知能332], records.map { |record| record.course.course_number }.sort
   end
 
   test '「科目を足す」で、読み取れなかった科目を足して登録できる' do
@@ -127,8 +127,8 @@ class EnrollmentImportTest < ApplicationSystemTestCase
 
     records = SampleStudent.student.student_courses.where(academic_year: 2026, semester: '後期',
                                                           enrollment_status: 'registered')
-    assert_equal %w[intelligent_robotics machine_learning network_security],
-                 records.map { |record| record.course.curriculum_key }.sort
+    assert_equal %w[知能326 知能331 知能332],
+                 records.map { |record| record.course.course_number }.sort
   end
 
   test '変更中の科目や、登録する科目がないときは登録できない' do

@@ -3,12 +3,13 @@
 # 履修時間割表から読み取った講義（EnrollmentTimetable::PdfParser::Lecture）が、
 # アプリの中のどの科目（Course）かを決める。
 #
-# 計画表の「＋ 科目を追加」と同じく、その学生の便覧で選べる科目（selectable: true）だけを相手にする。
+# 計画表の「＋ 科目を追加」と同じく、その学生の便覧で選べて（selectable: true）、講義登録もされている科目だけを相手にする。
+# 同じ科目かどうかは科目番号で見る。講義は年度・学期ごとに別の行なので、その学期の講義を優先して1つに決める。
 # 他コース向けの融合科目は、自コースの同名科目と区別するため selectable: false になっている。
 #
 # 決め方:
-#   1. その年度・学期の講義コードに一致する行があり、その科目が便覧の選べる科目なら決まり
-#   2. だめなら、便覧の選べる科目から同じ名前のものを探す
+#   1. その年度・学期の講義コードに一致する行があり、その科目が選べる科目なら決まり
+#   2. だめなら、選べる科目から同じ名前のものを探す
 class TimetableCourseMatcher
   # status は :matched（1つに決まった）/ :ambiguous（候補が複数）/ :not_found（見つからない）
   Match = Data.define(:lecture, :status, :course, :candidates)
@@ -23,11 +24,12 @@ class TimetableCourseMatcher
 
   def initialize(curriculum:, year:, semester:)
     selectable = curriculum.fetch('courses').select { |course| course['selectable'] == true }
-    @selectable_keys = selectable.to_set { |course| course.fetch('key') }
-    @keys_by_name = keys_by(selectable) { |course| self.class.normalize(course.fetch('name')) }
-    @key_by_number = unique_key_by(selectable.select { |course| course['number'] }) { |course| course['number'] }
-    # 「番号 名前」が同じになる科目は見分けられないので、候補にしない
-    @key_by_choice = unique_key_by(selectable) { |course| choice_label(course) }
+    # 科目番号ごとの、登録する講義。講義登録されていない科目は入らない
+    @offerings = Course.offerings_by_number(selectable.pluck('number'), year: year, semester: semester)
+    selectable = selectable.select { |course| @offerings.key?(course['number']) }
+    @numbers_by_name = selectable.group_by { |course| self.class.normalize(course.fetch('name')) }
+                                 .transform_values { |courses| courses.pluck('number') }
+    @number_by_choice = selectable.to_h { |course| ["#{course['number']} #{course.fetch('name')}", course['number']] }
     @year = year
     @semester = semester
   end
@@ -36,35 +38,22 @@ class TimetableCourseMatcher
     lectures.map { |lecture| match_one(lecture) }
   end
 
-  # 確認画面で選び直すときの候補。{ '知能326 機械学習' => 科目のキー } の形
-  def choices = @key_by_choice
+  # 確認画面で選び直すときの候補。{ '知能326 機械学習' => '知能326' } の形
+  def choices = @number_by_choice
 
   # 確認画面で打たれた文字から科目を1つ決める。候補の形・科目番号・科目名のどれでもよい。決まらなければ nil
   def course_for_text(text)
     text = text.to_s.strip
-    names = @keys_by_name.fetch(self.class.normalize(text), [])
-    key = @key_by_choice[text] || @key_by_number[text] || (names.first if names.one?)
-    Course.find_by(curriculum_key: key) if key
+    numbers = @numbers_by_name.fetch(self.class.normalize(text), [])
+    @offerings[@number_by_choice[text]] || @offerings[text] || (@offerings[numbers.first] if numbers.one?)
   end
 
-  # 送られてきた科目IDが、便覧の選べる科目ならその科目。そうでなければ nil
+  # 送られてきた科目IDが、選べる科目の講義ならその講義。そうでなければ nil
   def selectable_course(id)
-    Course.find_by(id: id.to_s, curriculum_key: @selectable_keys.to_a) if id.present?
+    Course.offered.find_by(id: id.to_s, course_number: @offerings.keys) if id.present?
   end
 
   private
-
-  def choice_label(course) = [course['number'], course.fetch('name')].compact.join(' ')
-
-  # ブロックが返す値（名前など）ごとの、科目のキーの一覧
-  def keys_by(courses, &)
-    courses.group_by(&).transform_values { |group| group.map { |course| course.fetch('key') } }
-  end
-
-  # ブロックが返す値が、1つの科目にだけ当たるものの早見表
-  def unique_key_by(courses, &)
-    keys_by(courses, &).filter_map { |value, keys| [value, keys.first] if keys.one? }.to_h
-  end
 
   def match_one(lecture)
     course = by_lecture_code(lecture.lecture_code)
@@ -82,14 +71,13 @@ class TimetableCourseMatcher
 
   def by_lecture_code(code)
     course = Course.find_by(year: @year, semester: @semester, lecture_code: code)
-    course if course && @selectable_keys.include?(course.curriculum_key)
+    course if course && @offerings.key?(course.course_number)
   end
 
   def by_name(name)
-    keys = @keys_by_name.fetch(self.class.normalize(name), [])
-    return [] if name.blank? || keys.empty?
+    return [] if name.blank?
 
-    Course.where(curriculum_key: keys).order(:id).to_a
+    @offerings.values_at(*@numbers_by_name.fetch(self.class.normalize(name), []))
   end
 end
 

@@ -29,7 +29,6 @@ module StudentWorkspace
     # 番号の無い便覧の科目は入れない。入れると、番号の無い講義がすべてその科目とみなされる
     @courses_by_number = @curriculum.fetch('courses').select { |course| course['number'].present? }
                                     .index_by { |course| course['number'] }
-    @courses_by_key = @curriculum.fetch('courses').index_by { |course| course.fetch('key') }
   end
 
   def enrollments
