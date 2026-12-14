@@ -4,7 +4,7 @@ require_relative 'span_reader'
 
 module StudentRecordImport
   # 成績表の行を学生の便覧で引き、修得した科目として student_courses に登録する。
-  # 照合は科目番号だけで行う（科目名は照合に使わない）。courses には書き込まない。
+  # 照合は科目番号で行い（科目名は使わない）、その年度・学期に講義登録された講義を指す。courses には書き込まない。
   class TranscriptImporter
     # registered / updated は登録・更新した行数、removed_* は片付けた行数。
     # skipped は登録しなかった行、flagged は登録したうえで人に確かめてほしい行（どちらも番号・科目名・理由）。
@@ -16,19 +16,21 @@ module StudentRecordImport
     # 成績表を正本とするとき、置き換えてよい履修状況。failed と unknown は触らない。
     REPLACEABLE_STATUSES = %w[completed registered in_progress].freeze
     UNREADABLE_REASON = '行を読み取れなかったので登録していません'
+    AMBIGUOUS_REASON = '同じ年度・学期に同じ科目番号の講義が複数あり、どれか判別できません'
 
     def initialize(entries, student:, curriculum:, unreadable: [])
       @entries = entries
       @unreadable = unreadable
       @student = student
-      @curriculum_courses = curriculum.fetch('courses').index_by { |course| course.fetch('number') }
+      @curriculum_courses = curriculum.fetch('courses').select { |course| course['number'] }
+                                      .index_by { |course| course['number'] }
     end
 
     def call
       @result = Result.new(registered: 0, updated: 0, removed_enrollments: 0, removed_plans: 0, skipped: [],
                            flagged: [])
       @touched_ids = []
-      @courses = []
+      @numbers = Set.new
 
       ActiveRecord::Base.transaction do
         @entries.each { |entry| import_entry(entry) }
@@ -47,13 +49,15 @@ module StudentRecordImport
       curriculum_course = @curriculum_courses[entry.course_number]
       return skip(entry, '便覧にない科目番号です') unless curriculum_course
 
-      course = Course.find_by(curriculum_key: curriculum_course.fetch('key'))
-      return skip(entry, '科目が未登録です') unless course
+      lectures = Course.offered.where(course_number: entry.course_number, year: entry.academic_year,
+                                      semester: entry.semester).to_a
+      return skip(entry, '科目が未登録です') if lectures.empty?
+      return skip(entry, AMBIGUOUS_REASON) if lectures.many?
 
       reason = credits_problem(entry, curriculum_course)
       return skip(entry, reason) if reason
 
-      register(entry, course, curriculum_course.fetch('credits'))
+      register(entry, lectures.first, curriculum_course.fetch('credits'))
       flag(entry, name_message(entry, curriculum_course)) if name_differs?(entry, curriculum_course)
     end
 
@@ -81,21 +85,21 @@ module StudentRecordImport
       "科目名が便覧と異なります（成績表: #{entry.name}、便覧: #{curriculum_course.fetch('name')}）"
     end
 
-    # (student, course, academic_year, semester) で upsert する。approval_confirmed は指導教員の承認なので触らない。
+    # (student, 科目番号, academic_year, semester) で upsert する。同じ学期の記録が別の講義を指していれば、今回の講義に直す。
+    # approval_confirmed は指導教員の承認なので触らない。
     def register(entry, course, credits)
       enrollment = @student.student_courses
-                           .where(course: course, academic_year: entry.academic_year, semester: entry.semester,
-                                  enrollment_status: REPLACEABLE_STATUSES)
+                           .where(course: lectures_of(entry.course_number), academic_year: entry.academic_year,
+                                  semester: entry.semester, enrollment_status: REPLACEABLE_STATUSES)
                            .order(:id).first
       new_record = enrollment.nil?
-      enrollment ||= @student.student_courses.new(course: course, academic_year: entry.academic_year,
-                                                  semester: entry.semester)
-      enrollment.assign_attributes(enrollment_status: 'completed', credits_earned: credits)
+      enrollment ||= @student.student_courses.new(academic_year: entry.academic_year, semester: entry.semester)
+      enrollment.assign_attributes(course: course, enrollment_status: 'completed', credits_earned: credits)
 
       changed = enrollment.changed?
       enrollment.save!
       @touched_ids << enrollment.id
-      @courses << course unless @courses.include?(course)
+      @numbers << entry.course_number
       if new_record
         @result.registered += 1
       elsif changed
@@ -105,13 +109,15 @@ module StudentRecordImport
 
     # 成績表に載った科目は成績表を正本とし、触らなかった同じ科目の行と履修計画を片付ける。
     def clean_up
-      @courses.each do |course|
-        stale = @student.student_courses.where(course: course, enrollment_status: REPLACEABLE_STATUSES)
-                        .where.not(id: @touched_ids)
-        @result.removed_enrollments += stale.destroy_all.size
-        @result.removed_plans += @student.planned_courses.where(course: course).destroy_all.size
-      end
+      lectures = lectures_of(@numbers.to_a)
+      stale = @student.student_courses.where(course: lectures, enrollment_status: REPLACEABLE_STATUSES)
+                      .where.not(id: @touched_ids)
+      @result.removed_enrollments += stale.destroy_all.size
+      @result.removed_plans += @student.planned_courses.where(course: lectures).destroy_all.size
     end
+
+    # 同じ科目の講義すべて。年度・学期ごとに行が違うので、同じ科目かどうかは科目番号で見る
+    def lectures_of(numbers) = Course.where(course_number: numbers)
 
     # 登録しなかった行
     def skip(entry, reason)

@@ -13,6 +13,7 @@ class TranscriptImportsTest < ActionDispatch::IntegrationTest
     @student = SampleStudent.student
     @student.student_courses.destroy_all
     @student.planned_courses.destroy_all
+    %w[知能203 知能212].each { |number| SampleStudent.offer(number, year: 2025, semester: '前期') }
     sign_in_as(@student.user)
   end
 

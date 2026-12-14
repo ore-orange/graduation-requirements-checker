@@ -33,6 +33,16 @@ class SampleStudent
   end
 
   class << self
+    # 便覧の科目を、その年度・学期に講義登録された状態にする。もう1件あればそれを返す
+    def offer(number, year:, semester:)
+      entry = CurriculumRepository.find(curriculum: CURRICULUM, admission_year: ADMISSION_YEAR)
+                                  .fetch('courses').find { |course| course['number'] == number }
+      Course.offered.find_or_create_by!(course_number: number, year: year, semester: semester) do |course|
+        course.assign_attributes(name: entry.fetch('name'), credits: entry.fetch('credits'),
+                                 lecture_code: "offer-#{number}")
+      end
+    end
+
     private
 
     # 便覧の科目すべてを、講義登録された開講として用意する。
