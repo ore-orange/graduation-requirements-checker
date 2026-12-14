@@ -111,8 +111,7 @@ class EnrollmentImportsTest < ActionDispatch::IntegrationTest
   end
 
   test '名前の違う科目に決まったときは、PDFの名前も出す' do
-    CourseOffering.create!(course: course_for('machine_learning'), year: 2026, semester: '後期',
-                           lecture_code: '617099999')
+    course_for('machine_learning').update!(year: 2026, semester: '後期', lecture_code: '617099999')
     lectures = [Lecture.new(lecture_code: '617099999', name: 'べつの名前', credits: 2)]
     upload(result: Result.new(year: 2026, semester: '後期', lectures: lectures, total_credits: 2))
 

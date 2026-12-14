@@ -7,7 +7,7 @@
 # 他コース向けの融合科目は、自コースの同名科目と区別するため selectable: false になっている。
 #
 # 決め方:
-#   1. その年度・学期の講義（CourseOffering）に講義コードがあり、その科目が便覧の選べる科目なら決まり
+#   1. その年度・学期の講義コードに一致する行があり、その科目が便覧の選べる科目なら決まり
 #   2. だめなら、便覧の選べる科目から同じ名前のものを探す
 class TimetableCourseMatcher
   # status は :matched（1つに決まった）/ :ambiguous（候補が複数）/ :not_found（見つからない）
@@ -81,8 +81,7 @@ class TimetableCourseMatcher
   end
 
   def by_lecture_code(code)
-    offering = CourseOffering.includes(:course).find_by(year: @year, semester: @semester, lecture_code: code)
-    course = offering&.course
+    course = Course.find_by(year: @year, semester: @semester, lecture_code: code)
     course if course && @selectable_keys.include?(course.curriculum_key)
   end
 

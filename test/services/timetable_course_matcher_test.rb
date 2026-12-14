@@ -31,8 +31,7 @@ class TimetableCourseMatcherTest < ActiveSupport::TestCase
   end
 
   test '講義コードが、その年度・学期の講義にあればその科目に決まる' do
-    CourseOffering.create!(course: @courses['test_machine_learning'], year: 2026, semester: '後期',
-                           lecture_code: '617027002')
+    @courses['test_machine_learning'].update!(year: 2026, semester: '後期', lecture_code: '617027002')
 
     result = match(lecture('名前がちがっても', code: '617027002'))
 
@@ -41,15 +40,13 @@ class TimetableCourseMatcherTest < ActiveSupport::TestCase
   end
 
   test 'ほかの年度・学期の講義コードは使わない' do
-    CourseOffering.create!(course: @courses['test_machine_learning'], year: 2026, semester: '前期',
-                           lecture_code: '617027002')
+    @courses['test_machine_learning'].update!(year: 2026, semester: '前期', lecture_code: '617027002')
 
     assert_equal :not_found, match(lecture(nil, code: '617027002')).status
   end
 
   test '講義コードの科目が便覧の選べる科目でなければ、科目名で探す' do
-    unlinked = Course.create!(name: '機械学習', credits: 2)
-    CourseOffering.create!(course: unlinked, year: 2026, semester: '後期', lecture_code: '617027002')
+    Course.create!(name: '機械学習', credits: 2, year: 2026, semester: '後期', lecture_code: '617027002')
 
     assert_equal @courses['test_machine_learning'], match(lecture('機械学習', code: '617027002')).course
   end
