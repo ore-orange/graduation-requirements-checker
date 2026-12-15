@@ -2,6 +2,8 @@
 
 # 初回ログイン後に、コースと入学年度を登録する。
 class StudentsController < ApplicationController
+  include StudentOnly
+
   before_action :redirect_if_registered, only: %i[new create]
 
   def new
