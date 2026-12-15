@@ -10,14 +10,20 @@
   current_column = 'bg-indigo-50/50'
 %>
 <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden" data-overview data-controller="overview-add">
-  <div class="px-4 sm:px-6 py-4 border-b border-slate-100">
-    <h2 class="text-base font-bold text-slate-900">全学期の一覧</h2>
-    <p class="text-xs text-slate-500 mt-0.5" data-term-credits>
-      修得 <%= credit_number(overall_credit[:earned]) %>単位
-      <% if overall_credit[:current].positive? %> ・ 履修中 <%= credit_number(overall_credit[:current]) %>単位<% end %>
-      <% if overall_credit[:planned].positive? %> ・ 予定 <%= credit_number(overall_credit[:planned]) %>単位<% end %>
-    </p>
-    <p class="text-[11px] text-slate-400 mt-1">列の見出しを押すと、その学期の画面に移ります。</p>
+  <div class="px-4 sm:px-6 py-4 border-b border-slate-100 flex items-start justify-between gap-3">
+    <div>
+      <h2 class="text-base font-bold text-slate-900">全学期の一覧</h2>
+      <p class="text-xs text-slate-500 mt-0.5" data-term-credits>
+        修得 <%= credit_number(overall_credit[:earned]) %>単位
+        <% if overall_credit[:current].positive? %> ・ 履修中 <%= credit_number(overall_credit[:current]) %>単位<% end %>
+        <% if overall_credit[:planned].positive? %> ・ 予定 <%= credit_number(overall_credit[:planned]) %>単位<% end %>
+      </p>
+      <p class="text-[11px] text-slate-400 mt-1">列の見出しを押すと、その学期の画面に移ります。</p>
+    </div>
+    <%# 検索パネルを開くボタン。閉じているときだけ出す（plans/_catalogue_toggle） %>
+    <% unless @catalogue_open %>
+      <div class="shrink-0"><%= render 'plans/catalogue_toggle' %></div>
+    <% end %>
   </div>
 
   <div class="overflow-x-auto">
@@ -75,6 +81,7 @@
                       <%= render 'plans/overview_card', record: record %>
                     <% end %>
                     <% if selectable_in_row.any? && @open_terms.include?(term) %>
+                      <%# 追加・検索のボタンは見た目をそろえる（白地・灰色の実線、触ると藍色）。点線はカードの「まだ決まっていない」に使うので使わない %>
                       <button type="button"
                               data-action="overview-add#open"
                               data-overview-add-row-param="<%= row[:id] %>"
@@ -82,7 +89,7 @@
                               data-overview-add-term-label-param="<%= term_label(term) %>"
                               data-overview-add-button="<%= "#{row[:id]}:#{term_param(term)}" %>"
                               aria-label="<%= row[:name] %>の科目を<%= term_label(term) %>に追加"
-                              class="w-full min-h-7 rounded-md border border-dashed border-slate-300 text-[11px] font-medium text-slate-500 hover:border-indigo-300 hover:bg-indigo-50/40 hover:text-indigo-600 transition cursor-pointer">
+                              class="w-full min-h-7 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 transition cursor-pointer">
                         ＋ 追加
                       </button>
                     <% end %>
