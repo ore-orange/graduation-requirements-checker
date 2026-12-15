@@ -1,0 +1,16 @@
+<%# 計画表の1行の左側。この行から始まる親区分は、子の行をまとめて縦に伸ばす。
+    親区分(浅い順)、一番下の区分の順に並べ、どれにも区分名と単位のバッジを出す。locals: row, levels %>
+<% row.spans.each do |parent, size| %>
+  <% result = @progress.for(parent) %>
+  <th rowspan="<%= size %>" class="py-3 px-2.5 border-r border-slate-200 bg-indigo-50/30 align-middle text-left" data-box-group="<%= parent.id %>">
+    <div class="font-bold text-slate-800 text-xs leading-snug"><%= parent.name %></div>
+    <%= render 'plans/credit_badge', **box_badge(result) %>
+    <%= box_uncounted_note(result) %>
+  </th>
+<% end %>
+<% result = @progress.for(row.node) %>
+<th colspan="<%= levels - row.depth + 1 %>" class="py-3 px-2.5 border-r border-slate-200 bg-slate-50/30 align-middle text-left">
+  <div class="font-bold text-slate-800 text-sm leading-snug"><%= row.node.name %></div>
+  <%= render 'plans/credit_badge', **box_badge(result) %>
+  <%= box_uncounted_note(result) %>
+</th>

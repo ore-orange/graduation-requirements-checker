@@ -9,15 +9,17 @@
     <p class="text-[11px] text-slate-400 mt-1">列の見出しを押すと、その学期の画面に移ります。</p>
   </div>
 
+  <% groups = box_plan_groups(@requirement_set) %>
+  <% levels = box_plan_levels(groups) %>
   <div class="overflow-x-auto">
-    <table class="w-full border-collapse text-left table-fixed min-w-[1080px]">
+    <table class="w-full border-collapse text-left table-fixed" style="min-width: <%= box_plan_left_rem(levels) + (@terms.size * 8) %>rem">
       <colgroup>
-        <col class="w-48">
+        <%= box_plan_cols(levels) %>
         <% @terms.each do %><col><% end %>
       </colgroup>
       <thead>
         <tr class="bg-slate-50/90 border-b border-slate-200 text-xs font-bold text-slate-600">
-          <th class="py-3 px-3 border-r border-slate-200">卒業要件区分</th>
+          <th colspan="<%= levels %>" class="py-3 px-3 border-r border-slate-200">卒業要件区分</th>
           <% @terms.each do |term| %>
             <th class="py-2 px-1.5 border-r border-slate-100 last:border-r-0 <%= current_column if term == @current_term %>">
               <%= link_to plan_path(term: term_param(term)), class: 'block rounded-md px-1 py-1 text-indigo-700 hover:bg-indigo-50 hover:underline',
@@ -32,39 +34,17 @@
         </tr>
       </thead>
       <tbody class="divide-y divide-slate-200 text-[11px]">
-        <% @requirement_set.outline.each do |node, depth| %>
-          <% result = @progress.for(node) %>
-          <% children = @requirement_set.children_of(node) %>
-          <% if children.any? && depth.zero? %>
-            <tr class="bg-slate-100/80 border-y border-slate-200" data-box-overview-row="<%= node.id %>">
-              <td colspan="<%= @terms.size + 1 %>" class="py-2 px-3 font-bold text-slate-800 text-xs uppercase tracking-wider">
-                <%= node.name %>
-                <% if result.required %>
-                  <span class="ml-2 font-semibold normal-case tracking-normal text-[11px] text-slate-600">領域要件: <%= result.required %>単位以上</span>
-                <% end %>
-                <span class="ml-2 normal-case tracking-normal"><%= box_uncounted_note(result, tag_name: :span) %></span>
-              </td>
-            </tr>
-          <% elsif children.any? %>
-            <tr class="align-top bg-indigo-50/30" data-box-overview-row="<%= node.id %>">
-              <th class="py-3 pr-3 border-r border-slate-200 <%= box_indent(depth - 1) %>">
-                <div class="font-bold text-slate-800 text-sm leading-snug"><%= node.name %></div>
-                <%= render 'plans/credit_badge', **box_badge(result) %>
-                <%= box_uncounted_note(result) %>
-              </th>
-              <td colspan="<%= @terms.size %>" class="p-3 text-[11px] text-slate-500 leading-relaxed">
-                下の<%= children.size %>区分の単位も合わせて判定します。
-              </td>
-            </tr>
-          <% else %>
-            <tr class="align-top" data-box-overview-row="<%= node.id %>">
-              <th class="py-3 pr-3 border-r border-slate-200 bg-slate-50/30 <%= box_indent([depth - 1, 0].max) %>">
-                <div class="font-bold text-slate-800 text-sm leading-snug"><%= node.name %></div>
-                <%= render 'plans/credit_badge', **box_badge(result) %>
-                <%= box_uncounted_note(result) %>
-              </th>
+        <% groups.each do |group| %>
+          <% if group.band %>
+            <%= render 'plans/box_band', name: group.band.name, result: @progress.for(group.band), levels: levels, rest_colspan: @terms.size,
+                                         data: { box_overview_row: group.band.id } %>
+          <% end %>
+          <% group.rows.each do |row| %>
+            <% node = row.node %>
+            <tr data-box-overview-row="<%= node.id %>">
+              <%= render 'plans/box_left_cells', row: row, levels: levels %>
               <% @terms.each do |term| %>
-                <td class="p-1.5 border-r border-slate-100 last:border-r-0 <%= current_column if term == @current_term %>">
+                <td class="p-1.5 align-top border-r border-slate-100 last:border-r-0 <%= current_column if term == @current_term %>">
                   <div class="space-y-1">
                     <% @plans_by_node_term.fetch([node.id, term], []).each do |plan| %>
                       <%= render 'plans/overview_card', record: plan %>
