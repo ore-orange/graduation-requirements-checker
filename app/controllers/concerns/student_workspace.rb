@@ -16,8 +16,6 @@ module StudentWorkspace
     include StudentOnly
 
     before_action :load_workspace
-
-    rescue_from SetupIncomplete, with: :show_setup
   end
 
   private
@@ -29,8 +27,10 @@ module StudentWorkspace
     return redirect_to new_student_path if @student.nil?
 
     # 手作りの卒業要件があれば、履修計画表はその区分(箱)で出す。便覧のJSONは無くてもよい。
+    # どちらも無ければ、この学生の卒業要件は準備中(画面には入れるが、中身の代わりに「準備中」を出す)。
     @requirement_set = @student.requirement_set
-    @curriculum = @requirement_set ? optional_curriculum : @student.curriculum
+    @curriculum = optional_curriculum
+    @preparing = @requirement_set.nil? && @curriculum.nil?
     @courses_by_key = (@curriculum ? @curriculum.fetch('courses') : []).index_by { |course| course.fetch('key') }
   end
 
@@ -40,9 +40,15 @@ module StudentWorkspace
     nil
   end
 
+  # 卒業要件(手作りの区分も便覧のJSONも)がまだ無い学生には、画面の中身の代わりに「準備中」を出す。
+  def require_requirements
+    render 'shared/preparing' if @preparing
+  end
+
   # 便覧のJSONで判定する画面(ダッシュボードなど)。手作りの卒業要件だけの学生には、まだ出せないので、
   # 使える履修計画表へ移す。ログイン直後もトップ(ダッシュボード)に来るので、行き止まりにしない。
   def require_json_curriculum
+    return require_requirements if @preparing
     return if @curriculum
 
     redirect_to plan_path, notice: 'この入学年度の卒業ダッシュボードは準備中です。履修計画表で、講義を卒業要件の区分に入れられます。'
@@ -106,10 +112,5 @@ module StudentWorkspace
 
   # 予定を追加できるのは今の学期とそれ以降。
   def term_open?(term) = TERMS.index(term) >= TERMS.index(current_term)
-
-  def show_setup(error)
-    @setup_message = error.message
-    render 'shared/setup', status: :service_unavailable
-  end
 end
 

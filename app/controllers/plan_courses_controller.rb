@@ -4,6 +4,8 @@
 class PlanCoursesController < ApplicationController
   include StudentWorkspace
 
+  before_action :require_requirements
+
   BLOCKED_STATUSES = %w[completed registered in_progress].freeze
 
   # term（"3-後期" など）の学期の予定として追加する。追加できるのは今の学期以降。

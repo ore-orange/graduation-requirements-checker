@@ -29,20 +29,20 @@ class StudentTest < ActiveSupport::TestCase
     assert_raises(SetupIncomplete) { @student.curriculum }
   end
 
-  test '用意していない入学年度では学生を作れない' do
-    @program.update!(curriculum_slug: 'intelligent_informatics')
+  test '卒業要件をまだ用意していない入学年度でも、登録画面で選べる年度なら学生を作れる' do
     user = User.create!(email: 'another@example.test', password: 'a-test-password')
-    student = Student.new(user: user, program: @program, admission_year: 2030)
 
-    assert_not student.valid?
-    assert student.errors.of_kind?(:admission_year, :no_curriculum)
+    assert_predicate Student.new(user: user, program: @program, admission_year: Date.current.year), :valid?
+    assert_not Student.new(user: user, program: @program, admission_year: 1999).valid?
   end
 
-  test '作成済みの学生は入学年度のカリキュラムが消えても保存できる' do
-    @program.update!(curriculum_slug: 'intelligent_informatics')
-    @student.admission_year = 2030
+  test '選べる入学年度は今年から7年前まで、新しい順' do
+    assert_equal (2019..2026).to_a.reverse, Student.admission_years(Date.new(2026, 12, 15))
+  end
 
-    # 検証を作成時だけにしているため、後からJSONを入れ替えても既存の学生を保存できる
+  test '作成済みの学生は、選べる年度から外れた入学年度でも保存できる' do
+    @student.admission_year = 2010
+
     assert_predicate @student, :valid?
   end
 

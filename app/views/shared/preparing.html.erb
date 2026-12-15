@@ -1,0 +1,9 @@
+<% content_for :title, "卒業要件は準備中です | #{app_name}" %>
+<%# 卒業要件(手作りの区分も便覧のJSONも)がまだ無い学生に、画面の中身の代わりに出す。ナビゲーションはそのまま出す %>
+<section class="demo-panel mx-auto max-w-2xl text-center" aria-labelledby="preparing-heading" data-preparing>
+  <h2 id="preparing-heading" class="text-xl font-bold text-slate-900">卒業要件は準備中です</h2>
+  <p class="mt-4 leading-7 text-slate-700">
+    <%= @student.program.full_name %> <%= @student.admission_year %>年度入学の卒業要件は、ただいま準備中です。<br>
+    準備ができしだい、卒業ダッシュボードと履修計画表を使えるようになります。
+  </p>
+</section>

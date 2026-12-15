@@ -9,6 +9,8 @@
 class EnrollmentImportsController < ApplicationController
   include StudentWorkspace
 
+  before_action :require_requirements
+
   MAX_PDF_BYTES = 10.megabytes
   # 登録できるのは今の学期と次の学期だけ。後期の履修登録は9月（日付ではまだ前期）に始まるので、次の学期も入れられるようにする
   REGISTRABLE_TIMINGS = %i[current next].freeze
