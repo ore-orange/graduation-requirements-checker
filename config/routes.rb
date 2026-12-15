@@ -26,7 +26,6 @@ Rails.application.routes.draw do
   # 大項目を開いたときだけ小項目を取りに来る（進捗ダッシュボードのドロップダウン）
   get 'dashboard/groups/:id', to: 'dashboard_groups#show', as: :dashboard_group
 
-  get 'requirements', to: 'requirements#show'
   get 'plan', to: 'plans#show'
   get 'profile', to: 'profiles#show'
 
@@ -40,12 +39,17 @@ Rails.application.routes.draw do
     post :register
   end
 
-  resources :course_registrations, only: :index
-  resources :timetable_uploads, only: %i[create show destroy] do
-    member do
-      post :commit
-      patch :update_rows
-      get 'page_image/:page', action: :page_image, as: :page_image
+  # 管理画面。users.admin が立っていない人には、どのURLも404を返す（Admin::BaseController）。
+  namespace :admin do
+    get 'requirements', to: 'requirements#show'
+    resources :users, only: %i[index destroy]
+    resources :course_registrations, only: :index
+    resources :timetable_uploads, only: %i[create show destroy] do
+      member do
+        post :commit
+        patch :update_rows
+        get 'page_image/:page', action: :page_image, as: :page_image
+      end
     end
   end
 end
