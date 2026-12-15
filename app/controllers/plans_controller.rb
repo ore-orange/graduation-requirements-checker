@@ -78,14 +78,15 @@ class PlansController < ApplicationController
   end
 
   # カタログに出す講義を、検索語（q）で絞り込む。区分がわからない科目を調べるための検索なので、区分では絞り込まない。
+  # 検索語が空のうちは講義を出さない（パネルを開いた直後に全講義が並ぶと、かえって探しにくいため）。
   def load_catalogue
     @query = params[:q].to_s.strip
     query = @query.downcase
-    @catalogue = @offered_courses.select { |course| matches_query?(course, query) }
+    @catalogue = query.empty? ? [] : @offered_courses.select { |course| matches_query?(course, query) }
   end
 
   def matches_query?(course, query)
-    query.blank? || [course.name, course.course_number].compact.any? do |value|
+    [course.name, course.course_number].compact.any? do |value|
       value.downcase.include?(query)
     end
   end

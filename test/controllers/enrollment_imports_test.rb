@@ -41,10 +41,13 @@ class EnrollmentImportsTest < ActionDispatch::IntegrationTest
     Result.new(year: year, semester: semester, lectures: lectures, total_credits: total)
   end
 
-  test '計画表から、読み取り画面へ移れる' do
-    get plan_path
+  test '計画表の見出しから、読み取り画面へ移れる。検索パネルを開いていても出す' do
+    link = "a[data-enrollment-import-link][href='#{new_enrollment_import_path}']"
+    [plan_path, plan_path(view: 'all'), plan_path(pane: 'catalogue')].each do |path|
+      get path
 
-    assert_select "a[data-enrollment-import-link][href='#{new_enrollment_import_path}']", text: '履修時間割表から読み取る'
+      assert_select "[data-term-credits] ~ * #{link}, div.shrink-0 #{link}", text: '履修時間割表から読み取る'
+    end
   end
 
   test '読み取り画面にPDFを選ぶ欄がある' do
