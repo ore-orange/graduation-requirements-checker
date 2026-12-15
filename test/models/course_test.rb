@@ -117,7 +117,7 @@ class CourseTest < ActiveSupport::TestCase
 
   # 便覧由来の科目。年度・学期・講義コードを持たない。
   def build_catalogue_course
-    Course.new(curriculum_key: 'intro', course_number: 'T1234', name: '情報処理概論', credits: 2)
+    Course.new(course_number: 'T1234', name: '情報処理概論', credits: 2)
   end
 end
 

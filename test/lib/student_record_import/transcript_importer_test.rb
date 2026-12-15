@@ -84,7 +84,7 @@ module StudentRecordImport
 
     # 成績表には講義コードが無いので、どの講義を履修したのか決められない
     test 'does not choose between two lectures of the same number in the same term' do
-      course_for('知能203').dup.update!(curriculum_key: nil, lecture_code: 'k-another-class')
+      course_for('知能203').dup.update!(lecture_code: 'k-another-class')
       result = import([row(number: '知能203')])
 
       assert_empty @student.student_courses
@@ -93,7 +93,7 @@ module StudentRecordImport
 
     test 'updates the record of the same number and term even when it points to another lecture' do
       other = course_for('知能203').dup.tap do |course|
-        course.update!(curriculum_key: nil, lecture_code: 'k-old', year: 2022)
+        course.update!(lecture_code: 'k-old', year: 2022)
       end
       record = @student.student_courses.create!(course: other, academic_year: 2025, semester: '前期',
                                                 enrollment_status: 'registered')

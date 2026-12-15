@@ -124,7 +124,7 @@ class EnrollmentImportsTest < ActionDispatch::IntegrationTest
   # 同じ科目の、別の年度に講義登録された講義
   def offer_again(key, year: 2027)
     course_for(key).dup.tap do |course|
-      course.update!(curriculum_key: nil, year: year, semester: '前期', lecture_code: "again-#{key}")
+      course.update!(year: year, semester: '前期', lecture_code: "again-#{key}")
     end
   end
 

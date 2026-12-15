@@ -15,17 +15,13 @@ class GraduationPlanningTest < ActiveSupport::TestCase
                                admission_year: 2024)
     @other_student = Student.create!(user: create_user('other-plan@example.test'), program: program,
                                      admission_year: 2024)
-    @course = Course.create!(curriculum_key: 'test_course', course_number: 'TEST-1', name: '人工テスト科目', credits: 3)
+    @course = Course.create!(course_number: 'TEST-1', name: '人工テスト科目', credits: 3)
   end
 
-  test 'curriculum keys are unique while missing keys and repeated names and numbers remain valid' do
-    assert_not Course.new(curriculum_key: @course.curriculum_key, name: '別名').valid?
-    2.times { Course.create!(course_number: @course.course_number, name: @course.name) }
-
-    assert_raises(ActiveRecord::RecordNotUnique) do
-      Course.transaction(requires_new: true) do
-        Course.insert_all!([{ curriculum_key: @course.curriculum_key, name: 'DB重複テスト' }])
-      end
+  test 'the same number may be offered many times because courses no longer hold a curriculum key' do
+    assert_not_includes Course.column_names, 'curriculum_key'
+    assert_difference 'Course.where(course_number: @course.course_number).count', 2 do
+      2.times { Course.create!(course_number: @course.course_number, name: @course.name) }
     end
   end
 

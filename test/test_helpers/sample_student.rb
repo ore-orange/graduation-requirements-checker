@@ -53,7 +53,7 @@ class SampleStudent
         key = entry.fetch('key')
         year, semester = terms.fetch(key, [ADMISSION_YEAR, '前期'])
         course = Course.find_or_initialize_by(lecture_code: "sample-#{key}")
-        course.update!(curriculum_key: key, course_number: entry.fetch('number'), name: entry.fetch('name'),
+        course.update!(course_number: entry.fetch('number'), name: entry.fetch('name'),
                        credits: entry.fetch('credits'), year: year, semester: semester)
         [key, course]
       end
