@@ -44,7 +44,7 @@
           <% when :ambiguous %>
             <p class="mt-1 text-sm text-amber-800">候補が複数あります。科目を選んでください。</p>
           <% when :not_found %>
-            <p class="mt-1 text-sm text-amber-800">便覧に見つかりませんでした。</p>
+            <p class="mt-1 text-sm text-amber-800">講義登録された科目に見つかりませんでした。</p>
           <% when :matched %>
             <% if renamed %><p class="mt-1 text-sm text-slate-500">PDFでは「<%= lecture.name %>」</p><% end %>
             <% if @planned_numbers.include?(course.course_number) %>
@@ -85,6 +85,6 @@
         <button type="button" class="<%= button %>" data-enrollment-row-target="restoreButton" data-action="enrollment-row#restore">元に戻す</button>
       </div>
     </div>
-    <p role="alert" data-enrollment-row-target="error" hidden class="mt-1 text-right text-sm text-red-700">便覧に見つかりません。出てくる候補から選んでください。</p>
+    <p role="alert" data-enrollment-row-target="error" hidden class="mt-1 text-right text-sm text-red-700">講義登録された科目に見つかりません。出てくる候補から選んでください。</p>
   </li>
 <% end %>
