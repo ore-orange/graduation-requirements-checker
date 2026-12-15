@@ -33,5 +33,11 @@ class UserTest < ActiveSupport::TestCase
       @user.destroy!
     end
   end
+
+  test '新しく作った利用者は管理者ではない' do
+    user = User.create!(email: 'ordinary@example.test', password: 'a-test-password')
+
+    assert_not user.reload.admin?
+  end
 end
 
