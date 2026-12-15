@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# 履修計画表。便覧の科目のうち、講義登録されているものを検索して予定に追加できる。
+# 履修計画表。講義登録された講義（courses）を検索して予定に追加できる。
 # 手作りの卒業要件がある学生には、行をその区分(箱)にした計画表を出す(BoxPlan)。
 class PlansController < ApplicationController
   include StudentWorkspace
@@ -17,7 +17,7 @@ class PlansController < ApplicationController
     load_offered_courses
     # いま見ている画面（一覧、または学期の画面）を表す URL の項目。パネルの開け閉めや検索で同じ画面に戻るために使う
     @plan_page_params = @overview ? { view: 'all' } : { term: helpers.term_param(@term) }
-    # 便覧カタログは、右側のパネルを開いている（?pane=catalogue）ときだけ検索する。学期の画面でも一覧でも開ける
+    # 科目カタログは、右側のパネルを開いている（?pane=catalogue）ときだけ検索する。学期の画面でも一覧でも開ける
     @catalogue_open = params[:pane] == 'catalogue'
     load_catalogue if @catalogue_open
     @catalogue_pane_params = catalogue_pane_params
@@ -44,7 +44,7 @@ class PlansController < ApplicationController
   end
 
   # 学期の画面では、表示する学期（term）。
-  # 一覧では、便覧のパネルから追加する先の学期（add_to）。今の学期以降だけ選べて、選んでいなければ今の学期。
+  # 一覧では、科目のパネルから追加する先の学期（add_to）。今の学期以降だけ選べて、選んでいなければ今の学期。
   def selected_term
     return parse_term(params[:term]) || @current_term unless @overview
 
@@ -67,14 +67,17 @@ class PlansController < ApplicationController
                            @plans.map { |plan| plan.course.course_number }
   end
 
-  # 便覧の科目のうち、講義登録されているもの。計画表で選べるのはこの中の科目だけ。
+  # 計画表で選べる講義。学期の画面では表示中の学期、一覧では科目のパネルの追加先の学期に開講されるもの。
+  # 一覧の区分ごとの小窓は、押したマスの学期で選ぶので、前期・後期の両方を渡す。
   def load_offered_courses
-    courses = @curriculum.fetch('courses')
-    offerings = Course.offerings_by_number(courses.pluck('number'))
-    @offered_courses = courses.select { |course| offerings.key?(course['number']) }
+    @offered_by_semester = plannable_offerings_by_semester
+    @categories_by_number = @offered_by_semester.values.flatten.to_h do |course|
+      [course.course_number, plannable_category(course.course_number)]
+    end
+    @offered_courses = @offered_by_semester.fetch(@term[:semester], [])
   end
 
-  # 便覧カタログに出す科目を、検索語（q）で絞り込む。区分がわからない科目を調べるための検索なので、区分では絞り込まない。
+  # カタログに出す講義を、検索語（q）で絞り込む。区分がわからない科目を調べるための検索なので、区分では絞り込まない。
   def load_catalogue
     @query = params[:q].to_s.strip
     query = @query.downcase
@@ -82,7 +85,7 @@ class PlansController < ApplicationController
   end
 
   def matches_query?(course, query)
-    query.blank? || [course['name'], course['number'], course['key']].compact.any? do |value|
+    query.blank? || [course.name, course.course_number].compact.any? do |value|
       value.downcase.include?(query)
     end
   end

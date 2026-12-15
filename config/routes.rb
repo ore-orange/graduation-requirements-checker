@@ -26,14 +26,11 @@ Rails.application.routes.draw do
   # 大項目を開いたときだけ小項目を取りに来る（進捗ダッシュボードのドロップダウン）
   get 'dashboard/groups/:id', to: 'dashboard_groups#show', as: :dashboard_group
 
-  get 'requirements', to: 'requirements#show'
   get 'plan', to: 'plans#show'
   get 'profile', to: 'profiles#show'
 
   resources :plan_courses, only: %i[create destroy], path: 'plan/courses'
 
-  # 事務の方が手で作る卒業要件。区分(箱)を樹形図で足していく。
-  resources :requirement_sets, only: %i[index create show update destroy]
   # 成績表PDFから修得単位を取り込む。結果は POST の応答として描く
   resource :transcript_import, only: :create
 
@@ -42,12 +39,19 @@ Rails.application.routes.draw do
     post :register
   end
 
-  resources :course_registrations, only: :index
-  resources :timetable_uploads, only: %i[create show destroy] do
-    member do
-      post :commit
-      patch :update_rows
-      get 'page_image/:page', action: :page_image, as: :page_image
+  # 管理画面。users.admin が立っていない人には、どのURLも404を返す（Admin::BaseController）。
+  namespace :admin do
+    get 'requirements', to: 'requirements#show'
+    # 事務の方が手で作る卒業要件。区分(箱)を樹形図で足していく。
+    resources :requirement_sets, only: %i[index create show update destroy]
+    resources :users, only: %i[index destroy]
+    resources :course_registrations, only: :index
+    resources :timetable_uploads, only: %i[create show destroy] do
+      member do
+        post :commit
+        patch :update_rows
+        get 'page_image/:page', action: :page_image, as: :page_image
+      end
     end
   end
 end

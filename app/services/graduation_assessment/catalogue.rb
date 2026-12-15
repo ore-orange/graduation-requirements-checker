@@ -30,6 +30,15 @@ class GraduationAssessment
       @by_key[key]
     end
 
+    # 便覧に無く、講義登録から来た科目。他コース・他学部等の専門科目として専門科目（自由）に数える。
+    # 便覧の科目と同じ形にして、ほかの科目と同じ処理で集計する。
+    def free_elective(entry)
+      return unless entry[:category] == 'free' && entry[:key].present?
+
+      { 'key' => entry[:key], 'name' => entry[:name], 'category' => 'free', 'credits' => entry[:credits],
+        'registered_lecture' => true }
+    end
+
     def roles(course)
       course.fetch('roles', [])
     end

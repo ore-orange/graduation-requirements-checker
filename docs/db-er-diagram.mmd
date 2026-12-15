@@ -14,7 +14,8 @@ erDiagram
   timetable_uploads ||--o{ timetable_upload_rows : ""
 
   users { bigint id PK
-    string email UK }
+    string email UK
+    boolean admin }
   faculties { bigint id PK
     string name UK }
   departments { bigint id PK

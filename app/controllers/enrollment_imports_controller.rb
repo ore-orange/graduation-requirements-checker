@@ -50,7 +50,7 @@ class EnrollmentImportsController < ApplicationController
     return back_to_upload('登録する科目が選ばれていません。') if chosen.empty?
 
     courses = chosen.compact.uniq(&:course_number)
-    return back_to_upload('選んだ科目が便覧に見つからなかったため、登録しませんでした。') if courses.empty?
+    return back_to_upload('選んだ科目が講義登録された科目に見つからなかったため、登録しませんでした。') if courses.empty?
 
     result = TimetableRegistration.new(student: @student, year: year, semester: term[:semester], courses: courses).call
     redirect_to plan_path(term: helpers.term_param(term)), status: :see_other,
@@ -105,7 +105,7 @@ class EnrollmentImportsController < ApplicationController
   end
 
   # 登録する行（削除されなかった行）ごとの科目。変更した科目（文字）があればそれで、なければ科目IDで決める。
-  # どちらも便覧で選べて、講義登録されている科目に限る。科目が分からなかった行は nil
+  # どちらも講義登録されていて、便覧で選べるか便覧に無い（専門科目（自由）の）科目に限る。科目が分からなかった行は nil
   def chosen_courses(matcher)
     submitted_rows.select { |row| row[:register] == '1' }.map do |row|
       if row[:course_text].present?

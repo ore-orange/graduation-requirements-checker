@@ -131,14 +131,21 @@ class BoxPlanTest < ActionDispatch::IntegrationTest
     assert_select '[data-assessment=total][data-status=satisfied]'
   end
 
-  test '便覧のJSONが無い年度の学生が、卒業要件の確認などを開くと、履修計画表へ移り、準備中と出す' do
-    [requirements_path, profile_path].each do |path|
-      get path
-      assert_redirected_to plan_path
-    end
+  test '便覧のJSONが無い年度の学生が、マイページなどを開くと、履修計画表へ移り、準備中と出す' do
+    get profile_path
+    assert_redirected_to plan_path
+
     follow_redirect!
     assert_response :success
     assert_select '[role=status]', text: /準備中/
+  end
+
+  test '便覧のJSONが無い年度の管理者が、管理画面の卒業要件を開いても、履修計画表へ移る' do
+    @student.user.update!(admin: true)
+
+    get admin_requirements_path
+
+    assert_redirected_to plan_path
   end
 end
 

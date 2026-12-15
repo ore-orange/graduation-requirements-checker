@@ -33,6 +33,12 @@ module StudentRecordImport
                                   academic_year: Integer(year), semester: semester)
     end
 
+    # 便覧に無い、他学部の講義。成績表の行の既定（2025年度 前期）に講義登録されている
+    def other_faculty_lecture(credits:)
+      Course.create!(course_number: '他学901', name: '他学部の専門科目', credits: credits, year: 2025, semester: '前期',
+                     lecture_code: 'other-faculty-901')
+    end
+
     def import(rows, unreadable: [])
       TranscriptImporter.new(rows, student: @student, curriculum: @curriculum, unreadable: unreadable).call
     end
@@ -65,8 +71,35 @@ module StudentRecordImport
       assert_empty @student.student_courses
     end
 
-    test 'skips a number the curriculum does not hold' do
-      assert_equal '便覧にない科目番号です', import([row(number: '他大999')]).skipped.sole[:reason]
+    test 'skips a number the curriculum does not hold and no lecture is registered for' do
+      assert_equal '便覧になく、講義登録もされていない科目番号です', import([row(number: '他大999')]).skipped.sole[:reason]
+    end
+
+    test 'registers a lecture the curriculum does not hold, with the credits of the registered lecture' do
+      other = other_faculty_lecture(credits: 2)
+      result = import([row(number: '他学901', name: '他学部の専門科目', credits: '2')])
+
+      enrollment = @student.student_courses.sole
+      assert_equal [other, 'completed', 2], [enrollment.course, enrollment.enrollment_status, enrollment.credits_earned]
+      assert_equal 1, result.registered
+      assert_empty result.flagged
+    end
+
+    test 'skips a lecture the curriculum does not hold when its credits disagree with the registered lecture' do
+      other_faculty_lecture(credits: 2)
+      result = import([row(number: '他学901', name: '他学部の専門科目', credits: '4')])
+
+      assert_equal '単位が講義登録と一致しません（成績表: 4、講義登録: 2）', result.skipped.sole[:reason]
+      assert_empty @student.student_courses
+    end
+
+    test 'uses the transcript credits when the registered lecture has none, and flags a different name' do
+      other_faculty_lecture(credits: nil)
+      result = import([row(number: '他学901', name: '他学部の専門科目Ⅱ', credits: '3')])
+
+      assert_equal 3, @student.student_courses.sole.credits_earned
+      assert_equal '科目名が講義登録と異なります（成績表: 他学部の専門科目Ⅱ、講義登録: 他学部の専門科目）',
+                   result.flagged.sole[:reason]
     end
 
     test 'tells a lecture missing from that term apart from a number the curriculum does not hold' do

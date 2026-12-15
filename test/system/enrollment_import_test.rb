@@ -80,7 +80,7 @@ class EnrollmentImportTest < ApplicationSystemTestCase
         click_on '変更'
         field = find('input[list=course-choices]')
         field.send_keys('知らない科目', :enter)
-        assert_text '便覧に見つかりません。'
+        assert_text '講義登録された科目に見つかりません。'
         field.set('知能331')
         field.send_keys(:enter)
         assert_text '知能331 ネットワークセキュリティ'

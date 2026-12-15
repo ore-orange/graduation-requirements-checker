@@ -54,5 +54,18 @@ class StudentTest < ActiveSupport::TestCase
       assert_raises(CurriculumRepository::InvalidDocument) { @student.curriculum }
     end
   end
+
+  test '学年は4月に上がる' do
+    assert_equal 1, @student.grade(Date.new(2025, 3, 31))
+    assert_equal 2, @student.grade(Date.new(2025, 4, 1))
+  end
+
+  test '5年目以降も4年に寄せずに数える' do
+    assert_equal 5, @student.grade(Date.new(2028, 4, 1))
+  end
+
+  test '入学前は1年とする' do
+    assert_equal 1, @student.grade(Date.new(2023, 12, 1))
+  end
 end
 
