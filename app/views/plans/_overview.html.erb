@@ -1,11 +1,14 @@
 <%# 全学期の一覧（/plan?view=all）。行＝卒業要件の区分、列＝8学期。今の学期以降のマスから科目を追加でき、列の見出しから学期の画面へ移れる %>
 <%
   term_records = ->(term) { @enrollments_by_term.fetch(term, []) + @plans_by_term.fetch(term, []) }
-  category_of = ->(record) { course_category(record.course.curriculum_key, @courses_by_key) }
-  cell_records = ->(term, categories) { filter_by_categories(term_records.call(term), categories, @courses_by_key) }
+  category_of = ->(record) { course_category(record.course.course_number, @courses_by_number) }
+  cell_records = ->(term, categories) { filter_by_categories(term_records.call(term), categories, @courses_by_number) }
   unmapped_records = ->(term) { term_records.call(term).reject { |record| mapped_categories.include?(category_of.call(record)) } }
-  selectable_by_row = StudentWorkspaceHelper::PLANNER_GROUPS.flat_map { |group| group[:rows] }.to_h do |row|
-    [row[:id], row_catalogue_courses(row, @curriculum.fetch('courses'), @unavailable_keys).last]
+  # 区分と学期（前期・後期）ごとの、追加できる講義。押したマスの学期に開講される講義だけを選ばせる
+  planner_rows = StudentWorkspaceHelper::PLANNER_GROUPS.flat_map { |group| group[:rows] }
+  selectable_by_row = planner_rows.product(StudentWorkspace::SEMESTERS).to_h do |row, semester|
+    offered = @offered_by_semester.fetch(semester, [])
+    [[row[:id], semester], row_selectable_courses(row, offered, @categories_by_number, @unavailable_numbers)]
   end
   current_column = 'bg-indigo-50/50'
 %>
@@ -20,9 +23,10 @@
       </p>
       <p class="text-[11px] text-slate-400 mt-1">列の見出しを押すと、その学期の画面に移ります。</p>
     </div>
-    <%# 履修時間割表の読み取りへのボタンと、検索パネルを開くボタン。検索パネルのボタンは閉じているときだけ出す（plans/_catalogue_toggle） %>
+    <%# 履修時間割表の読み取りへのボタン、成績表の読み取りのボタン、検索パネルを開くボタン。検索パネルのボタンは閉じているときだけ出す（plans/_catalogue_toggle） %>
     <div class="shrink-0 flex flex-wrap justify-end gap-2">
       <%= render 'plans/enrollment_import_link' %>
+      <%= render 'plans/transcript_import_box', pane_button_class: 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-semibold transition' %>
       <% unless @catalogue_open %><%= render 'plans/catalogue_toggle' %><% end %>
     </div>
   </div>
@@ -60,7 +64,6 @@
           <% group[:rows].each do |row| %>
             <%
               subtotal = planner_subtotal_for(row[:id])
-              selectable_in_row = selectable_by_row.fetch(row[:id])
             %>
             <% if subtotal && subtotal[:row_ids].first == row[:id] %>
               <tr class="align-top bg-indigo-50/30" data-planner-subtotal="<%= subtotal[:id] %>">
@@ -81,11 +84,12 @@
                     <% cell_records.call(term, row[:categories]).each do |record| %>
                       <%= render 'plans/overview_card', record: record %>
                     <% end %>
-                    <% if selectable_in_row.any? && @open_terms.include?(term) %>
+                    <% if selectable_by_row.fetch([row[:id], term[:semester]]).any? && @open_terms.include?(term) %>
                       <%# 追加・検索のボタンは見た目をそろえる（白地・灰色の実線、触ると藍色）。点線はカードの「まだ決まっていない」に使うので使わない %>
                       <button type="button"
                               data-action="overview-add#open"
                               data-overview-add-row-param="<%= row[:id] %>"
+                              data-overview-add-semester-param="<%= term[:semester] %>"
                               data-overview-add-term-param="<%= term_param(term) %>"
                               data-overview-add-term-label-param="<%= term_label(term) %>"
                               data-overview-add-button="<%= "#{row[:id]}:#{term_param(term)}" %>"
@@ -125,11 +129,11 @@
     </table>
   </div>
 
-  <!-- 科目を追加する小窓。区分ごとに1つ置き、押したマスの学期を開くときに差し込む -->
-  <% StudentWorkspaceHelper::PLANNER_GROUPS.flat_map { |group| group[:rows] }.each do |row| %>
-    <% selectable_in_row = selectable_by_row.fetch(row[:id]) %>
+  <!-- 科目を追加する小窓。区分と前期・後期ごとに1つ置き、押したマスの学期を開くときに差し込む -->
+  <% selectable_by_row.each do |(row_id, semester), selectable_in_row| %>
     <% next if selectable_in_row.empty? %>
-    <dialog data-overview-add-target="dialog" data-row="<%= row[:id] %>" data-action="click->overview-add#closeOnBackdrop"
+    <% row = planner_rows.find { |planner_row| planner_row[:id] == row_id } %>
+    <dialog data-overview-add-target="dialog" data-row="<%= row_id %>" data-semester="<%= semester %>" data-action="click->overview-add#closeOnBackdrop"
             aria-label="<%= row[:name] %>の科目を追加"
             class="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-2xl bg-white p-0 text-slate-800 shadow-xl backdrop:bg-slate-900/40">
       <%# 余白は内側に置く。枠に余白があると、余白のクリックが背景のクリックと区別できない %>
