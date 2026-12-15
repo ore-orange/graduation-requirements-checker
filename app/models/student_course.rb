@@ -10,13 +10,16 @@ class StudentCourse < ApplicationRecord
   validates :enrollment_status, inclusion: { in: ENROLLMENT_STATUSES }
   validates :credits_earned, numericality: { greater_than_or_equal_to: 0, less_than: 1000 }, allow_nil: true
 
-  def assessment_entry
+  # 卒業判定に渡す形。判定は便覧のキーで科目を見分けるので、科目番号で便覧を引いてキーに直す。
+  # 便覧に無い科目は key が nil になり、判定では要確認として扱われる。
+  def assessment_entry(courses_by_number = {})
     credits = case enrollment_status
               when 'completed' then credits_earned
               when 'registered', 'in_progress' then course.credits
               end
 
-    { key: course.curriculum_key, credits: credits, approved: approval_confirmed, name: course.name }
+    { key: courses_by_number.dig(course.course_number, 'key'), credits: credits, approved: approval_confirmed,
+      name: course.name }
   end
 end
 

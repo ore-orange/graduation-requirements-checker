@@ -1,0 +1,29 @@
+<% content_for :title, "履修時間割表の読み取り | #{app_name}" %>
+<div class="mx-auto max-w-2xl space-y-6">
+  <%= render 'shared/toast' %>
+
+  <header>
+    <%= link_to '← 計画表にもどる', plan_path, class: 'text-sm font-semibold text-slate-600 underline underline-offset-4' %>
+    <h1 class="mt-4 text-3xl font-bold tracking-tight text-slate-900">履修時間割表の読み取り</h1>
+    <p class="mt-3 text-slate-600">教務システムの「履修時間割表」のPDFから、いま履修している科目を読み取ります。次の画面で内容を確かめてから登録します。</p>
+  </header>
+
+  <%# 確認画面はこのリクエストの返事としてそのまま出すので、Turbo を使わずふつうに送る %>
+  <%= form_with url: enrollment_import_path, multipart: true, class: 'demo-panel space-y-5',
+                data: { controller: 'dropzone', turbo: false } do |form| %>
+    <div data-dropzone-target="zone" data-action="dragover->dropzone#dragOver dragleave->dropzone#dragLeave drop->dropzone#drop"
+         class="rounded-xl border-2 border-dashed border-slate-300 p-6 text-center">
+      <p class="text-sm text-slate-600">ここにPDFをドラッグ&ドロップ、または</p>
+      <button type="button" data-action="dropzone#choose" class="mt-3 rounded-lg border border-slate-400 px-5 py-2 font-semibold text-slate-800 hover:bg-slate-50">PDFを選ぶ</button>
+      <p data-dropzone-target="name" class="mt-3 text-sm text-slate-700">ファイルが選ばれていません</p>
+      <%= form.file_field :pdf, accept: 'application/pdf', required: true, class: 'sr-only', tabindex: '-1',
+                          data: { dropzone_target: 'input', action: 'change->dropzone#changed' } %>
+    </div>
+
+    <p class="text-sm text-slate-500">PDFは読み取りにだけ使い、保存しません。</p>
+
+    <div class="flex justify-end">
+      <%= form.submit '読み取る', class: 'demo-button' %>
+    </div>
+  <% end %>
+</div>

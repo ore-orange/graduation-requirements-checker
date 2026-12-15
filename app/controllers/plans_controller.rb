@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# 履修計画表。便覧から科目を検索して予定に追加できる。
+# 履修計画表。便覧の科目のうち、講義登録されているものを検索して予定に追加できる。
 # 手作りの卒業要件がある学生には、行をその区分(箱)にした計画表を出す(BoxPlan)。
 class PlansController < ApplicationController
   include StudentWorkspace
@@ -13,7 +13,8 @@ class PlansController < ApplicationController
     load_plans
     @assessment = assess
     load_term
-    load_unavailable_keys
+    load_unavailable_numbers
+    load_offered_courses
     # いま見ている画面（一覧、または学期の画面）を表す URL の項目。パネルの開け閉めや検索で同じ画面に戻るために使う
     @plan_page_params = @overview ? { view: 'all' } : { term: helpers.term_param(@term) }
     # 便覧カタログは、右側のパネルを開いている（?pane=catalogue）ときだけ検索する。学期の画面でも一覧でも開ける
@@ -61,16 +62,23 @@ class PlansController < ApplicationController
   end
 
   # もう追加できない科目（修得済み・履修中・予定に追加済み）。学期の画面でも一覧でも使う。
-  def load_unavailable_keys
-    @unavailable_keys = (@completed + @current).map { |enrollment| enrollment.course.curriculum_key } +
-                        @plans.map { |plan| plan.course.curriculum_key }
+  def load_unavailable_numbers
+    @unavailable_numbers = (@completed + @current).map { |enrollment| enrollment.course.course_number } +
+                           @plans.map { |plan| plan.course.course_number }
+  end
+
+  # 便覧の科目のうち、講義登録されているもの。計画表で選べるのはこの中の科目だけ。
+  def load_offered_courses
+    courses = @curriculum.fetch('courses')
+    offerings = Course.offerings_by_number(courses.pluck('number'))
+    @offered_courses = courses.select { |course| offerings.key?(course['number']) }
   end
 
   # 便覧カタログに出す科目を、検索語（q）で絞り込む。区分がわからない科目を調べるための検索なので、区分では絞り込まない。
   def load_catalogue
     @query = params[:q].to_s.strip
     query = @query.downcase
-    @catalogue = @curriculum.fetch('courses').select { |course| matches_query?(course, query) }
+    @catalogue = @offered_courses.select { |course| matches_query?(course, query) }
   end
 
   def matches_query?(course, query)

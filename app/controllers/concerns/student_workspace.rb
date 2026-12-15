@@ -28,7 +28,9 @@ module StudentWorkspace
     # 手作りの卒業要件があれば、履修計画表はその区分(箱)で出す。便覧のJSONは無くてもよい。
     @requirement_set = @student.requirement_set
     @curriculum = @requirement_set ? optional_curriculum : @student.curriculum
-    @courses_by_key = (@curriculum ? @curriculum.fetch('courses') : []).index_by { |course| course.fetch('key') }
+    # 番号の無い便覧の科目は入れない。入れると、番号の無い講義がすべてその科目とみなされる
+    catalogue = @curriculum ? @curriculum.fetch('courses') : []
+    @courses_by_number = catalogue.select { |course| course['number'].present? }.index_by { |course| course['number'] }
   end
 
   def optional_curriculum
@@ -63,17 +65,19 @@ module StudentWorkspace
   def assess
     unresolved = @other_enrollments.select { |enrollment| enrollment.enrollment_status == 'unknown' }
     GraduationAssessment.new(curriculum: @curriculum).call(
-      completed: @completed.map(&:assessment_entry),
-      registered: @current.map(&:assessment_entry),
+      completed: assessment_entries(@completed),
+      registered: assessment_entries(@current),
       planned: @plans.map { |plan| planned_entry(plan) },
-      unresolved: unresolved.map(&:assessment_entry)
+      unresolved: assessment_entries(unresolved)
     )
   end
 
+  def assessment_entries(enrollments) = enrollments.map { |enrollment| enrollment.assessment_entry(@courses_by_number) }
+
   def planned_entry(plan)
-    course = @courses_by_key[plan.course.curriculum_key]
+    course = @courses_by_number[plan.course.course_number]
     credits = course ? course.fetch('credits') : plan.course.credits
-    { key: plan.course.curriculum_key, credits: credits, approved: nil, name: plan.course.name }
+    { key: course&.fetch('key'), credits: credits, approved: nil, name: plan.course.name }
   end
 
   # URL の "2-後期" を学期にする。読めない値は nil。

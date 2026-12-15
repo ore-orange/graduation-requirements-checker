@@ -1,6 +1,4 @@
 <%
-  cat_course = @courses_by_key[enrollment.course.curriculum_key]
-  course_num = cat_course&.dig('number') || enrollment.course.course_number
   is_current = StudentWorkspace::CURRENT_STATUSES.include?(enrollment.enrollment_status)
   is_other = %w[failed unknown].include?(enrollment.enrollment_status)
   card_credits = enrollment.enrollment_status == 'completed' ? enrollment.credits_earned : enrollment.course.credits
@@ -17,7 +15,7 @@
      class="p-2 rounded-lg border <%= card_tone %> shadow-2xs">
   <div class="flex items-center justify-between gap-1 text-[10px] font-mono <%= text_tone %>">
     <span>
-      <%= course_num.presence || '番号未設定' %>
+      <%= enrollment.course.course_number.presence || '番号未設定' %>
       <% if is_current %>
         <span class="font-sans font-semibold">(履修中)</span>
       <% elsif is_other %>

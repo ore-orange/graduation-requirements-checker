@@ -12,7 +12,9 @@
     </div>
   <% elsif catalogue_in_row.empty? %>
     <p class="py-2 text-[11px] text-slate-400" data-no-selectable-course="no_catalogue">この区分は便覧に科目がないため、追加できません</p>
-  <% else %>
+  <% elsif catalogue_in_row.all? { |c| @unavailable_numbers.include?(c['number']) } %>
     <p class="py-2 text-[11px] text-slate-400" data-no-selectable-course="all_taken">この区分の科目はすべて修得済み・履修中・追加済みです</p>
+  <% else %>
+    <p class="py-2 text-[11px] text-slate-400" data-no-selectable-course="not_offered">この区分には、講義登録済みで追加できる科目がありません</p>
   <% end %>
 </div>

@@ -214,7 +214,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
   # 便覧の科目は年度も講義コードも持たない。これだけで一覧を出すと空の行が並ぶので、
   # 「保存された講義」の有無は取り込んだ講義で判断する。
   test '便覧の科目しか無いときは、保存された講義が無い案内を出す' do
-    Course.create!(curriculum_key: 'intro', course_number: 'T1234', name: '便覧の科目', credits: 2)
+    Course.create!(course_number: 'T1234', name: '便覧の科目', credits: 2)
 
     get course_registrations_path, env: ENV_LOCAL
 
@@ -223,7 +223,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
   end
 
   test '取り込んだ講義があれば、便覧の科目も一覧に出る' do
-    Course.create!(curriculum_key: 'intro', course_number: 'T1234', name: '便覧の科目', credits: 2)
+    Course.create!(course_number: 'T1234', name: '便覧の科目', credits: 2)
     import_rows([offering_row(lecture_code: 'k001', name: '情報処理概論', course_number: '工共100')])
 
     get course_registrations_path, env: ENV_LOCAL
@@ -233,7 +233,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
   end
 
   test '便覧の科目の行は、年度・学期・学部学科が「—」で出る' do
-    Course.create!(curriculum_key: 'intro', course_number: 'T1234', name: '便覧の科目', credits: 2)
+    Course.create!(course_number: 'T1234', name: '便覧の科目', credits: 2)
     import_rows([offering_row(lecture_code: 'k001', name: '情報処理概論', course_number: '工共100')])
 
     get course_registrations_path, env: ENV_LOCAL

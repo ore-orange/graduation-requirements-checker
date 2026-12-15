@@ -34,6 +34,13 @@ Rails.application.routes.draw do
 
   # 事務の方が手で作る卒業要件。区分(箱)を樹形図で足していく。
   resources :requirement_sets, only: %i[index create show update destroy]
+  # 成績表PDFから修得単位を取り込む。結果は POST の応答として描く
+  resource :transcript_import, only: :create
+
+  # 履修時間割表PDFを読み取り、履修中の科目として登録する。new が読み取り画面、create が確認画面、register が保存
+  resource :enrollment_import, only: %i[new create show], path: 'plan/enrollment_import' do
+    post :register
+  end
 
   resources :course_registrations, only: :index
   resources :timetable_uploads, only: %i[create show destroy] do

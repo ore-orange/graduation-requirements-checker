@@ -65,6 +65,17 @@ class BoxPlanTest < ActionDispatch::IntegrationTest
     assert_select "[data-box-group='#{@language.id}']", text: /領域要件: 12単位以上.*6 単位.*不足・あと6単位/m
   end
 
+  # 同じ科目かどうかは科目番号で見るが、番号の無い講義どうしは別の講義として扱う
+  test '科目番号の無い講義は、ほかの番号の無い講義を入れたあとでも入れられる' do
+    seminar = Course.create!(name: '特別セミナー', credits: 2)
+    lecture = Course.create!(name: '特別講義', credits: 2)
+    add(seminar, @second)
+
+    assert_difference -> { @student.planned_courses.count }, 1 do
+      add(lecture, @second)
+    end
+  end
+
   test '一番下でない区分や、ほかの卒業要件の区分には入れられない' do
     add(@english, @language)
     assert_equal 0, @student.planned_courses.count
