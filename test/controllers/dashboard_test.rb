@@ -40,16 +40,33 @@ class DashboardTest < ActionDispatch::IntegrationTest
     assert_select 'h2:not(.sr-only)', count: 0
   end
 
-  test 'ヘッダーのタブが5画面ぶんある' do
-    get root_path
+  USER_TABS = %w[卒業ダッシュボード 履修計画表 マイページ].freeze
+  ADMIN_TABS = %w[卒業要件 講義データ登録 ユーザー管理].freeze
 
-    [[root_path, '卒業ダッシュボード'], [requirements_path, '卒業要件の確認'],
-     [plan_path, '履修計画表'], [course_registrations_path, '講義登録'],
-     [profile_path, 'マイページ']].each do |path, label|
-      assert_select 'nav a[href=?]', path, text: label
+  test '一般ユーザーのタブは3画面ぶんで、管理画面へのリンクも管理者のバッジも無い' do
+    [root_path, plan_path, profile_path].each do |path|
+      get path
+
+      assert_equal USER_TABS, css_select('header nav a').map(&:text)
+      assert_select 'nav a[aria-current="page"][href=?]', path, count: 1
+      assert_select '[data-role="admin-badge"]', count: 0
+      assert_no_match %r{/admin}, response.body
     end
-    assert_select 'nav a', count: 5
-    assert_select 'nav a[aria-current="page"]', text: '卒業ダッシュボード'
+  end
+
+  test '管理者のタブは管理画面の3つだけで、右上に管理者のバッジを出す' do
+    @student.user.update!(admin: true)
+
+    [admin_requirements_path, admin_course_registrations_path, admin_users_path].each do |path|
+      get path
+
+      assert_response :success
+      assert_equal ADMIN_TABS, css_select('header nav a').map(&:text)
+      assert_select 'header nav a[aria-current="page"]', count: 1
+      assert_select 'header nav a[aria-current="page"][href=?]', path
+      assert_select 'header [data-role="admin-badge"]', text: '管理者', count: 1
+      assert_select 'header [data-role="admin-badge"] svg', count: 1
+    end
   end
 
   test '充足した区分は充足のバッジだけを出す' do

@@ -26,21 +26,30 @@ Rails.application.routes.draw do
   # 大項目を開いたときだけ小項目を取りに来る（進捗ダッシュボードのドロップダウン）
   get 'dashboard/groups/:id', to: 'dashboard_groups#show', as: :dashboard_group
 
-  get 'requirements', to: 'requirements#show'
   get 'plan', to: 'plans#show'
   get 'profile', to: 'profiles#show'
 
   resources :plan_courses, only: %i[create destroy], path: 'plan/courses'
 
+  # 履修時間割表PDFを読み取り、履修中の科目として登録する。new が読み取り画面、create が確認画面、register が保存
+  resource :enrollment_import, only: %i[new create show], path: 'plan/enrollment_import' do
+    post :register
+  end
+
   # 成績表PDFから修得単位を取り込む。結果は POST の応答として描く
   resource :transcript_import, only: :create
 
-  resources :course_registrations, only: :index
-  resources :timetable_uploads, only: %i[create show destroy] do
-    member do
-      post :commit
-      patch :update_rows
-      get 'page_image/:page', action: :page_image, as: :page_image
+  # 管理画面。users.admin が立っていない人には、どのURLも404を返す（Admin::BaseController）。
+  namespace :admin do
+    get 'requirements', to: 'requirements#show'
+    resources :users, only: %i[index destroy]
+    resources :course_registrations, only: :index
+    resources :timetable_uploads, only: %i[create show destroy] do
+      member do
+        post :commit
+        patch :update_rows
+        get 'page_image/:page', action: :page_image, as: :page_image
+      end
     end
   end
 end
