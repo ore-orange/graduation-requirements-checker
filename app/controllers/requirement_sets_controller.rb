@@ -1,10 +1,9 @@
 # frozen_string_literal: true
 
 # 「卒業要件の作成」タブ。事務の方が、コース×入学年度ごとの卒業要件を手で作る。
-# 区分の名前と単位数は画面でまとめて直し、1つの「保存する」で送る。
-# 区分を足す・消すボタンも同じフォームから送るので、直しかけの内容は消えずに一緒に保存される。
+# 区分を足す・消すのも、名前と単位数を直すのも画面の中だけで行い、「保存する」でまとめて1回で保存する。
 class RequirementSetsController < ApplicationController
-  NEW_NODE_NAME = '新しい区分'
+  NEW_NODE_KEY = /\Anew-[0-9a-z]+\z/
 
   before_action :load_set, only: %i[show update destroy]
 
@@ -26,13 +25,16 @@ class RequirementSetsController < ApplicationController
   end
 
   def update
-    unless @set.apply_edits?(required_credits: params.dig(:requirement_set, :required_credits), node_edits: node_edits)
+    unless @set.apply_edits?(required_credits: params.dig(:requirement_set, :required_credits), node_edits: node_edits,
+                             new_nodes: new_nodes, destroy_ids: destroy_ids)
       flash.now[:alert] = "保存できませんでした。#{@set.edit_errors.join(' / ')}"
+      # 出し直した画面で保存し直したときも、消した区分を消せるように、消した区分の id を画面に残す
+      @destroy_ids = destroy_ids
       return render :show, status: :unprocessable_content
     end
 
     # 同じURLに戻すと、Turboが画面全体を読み込み直さず差分だけ反映し、スクロール位置も保つ
-    redirect_to requirement_set_path(@set), notice: operate, status: :see_other
+    redirect_to requirement_set_path(@set), notice: '保存しました。', status: :see_other
   end
 
   def destroy
@@ -46,26 +48,23 @@ class RequirementSetsController < ApplicationController
     @set = RequirementSet.includes(:nodes, program: { department: :faculty }).find(params.expect(:id))
   end
 
-  # 区分ごとの入力。区分のidをキーにした { 'name' => ..., 'required_credits' => ... }。
+  # 区分ごとの入力。区分のidをキーにした { 'name' => ..., 'required_credits' => ..., 'max_credits' => ... }。
   def node_edits
-    fields = @set.nodes.to_h { |node| [node.id.to_s, %i[name required_credits]] }
-    params.fetch(:nodes, {}).permit(fields).to_h
+    fields = @set.nodes.to_h { |node| [node.id.to_s, %i[name required_credits max_credits]] }
+    params.fetch(:nodes, {}).slice(*fields.keys).permit(fields).to_h
   end
 
-  # 保存のあとに、押されたボタンに応じて区分を足す・消す。出すメッセージを返す。
-  def operate
-    if params.key?(:add_under)
-      add_under = params.expect(:add_under)
-      parent = add_under == 'root' ? nil : @set.nodes.find(add_under)
-      @set.nodes.create!(parent: parent, name: NEW_NODE_NAME)
-      '区分を足しました。名前と単位数を入れて保存してください。'
-    elsif params.key?(:destroy_node)
-      node = @set.nodes.find(params.expect(:destroy_node))
-      node.destroy!
-      "「#{node.name}」と、その下の区分を削除しました。"
-    else
-      '保存しました。'
-    end
+  # 画面で足した区分。"new-…" をキーにした { 'name' =>, 'required_credits' =>, 'parent' => 親のキー }。
+  # 親が先に来るよう、画面の上から順のまま渡す。
+  def new_nodes
+    nodes = params.fetch(:nodes, {})
+    keys = nodes.keys.grep(NEW_NODE_KEY)
+    nodes.slice(*keys).permit(keys.index_with { %i[name required_credits max_credits parent] }).to_h.slice(*keys)
+  end
+
+  # 画面で消した、保存済みの区分の id。
+  def destroy_ids
+    Array(params[:destroy_ids]).grep(/\A\d+\z/)
   end
 end
 
