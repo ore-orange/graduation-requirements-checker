@@ -4,16 +4,13 @@ require 'test_helper'
 require 'minitest/mock'
 
 class TimetableUploadTest < ActiveSupport::TestCase
-  # gsの出力と同じ形の座標付きXML。1科目ぶん。
-  XML = <<~XML
-    <page>
-    <span bbox="64 153 109 153" font="F" size="10"><char bbox="64 153 65 153" c="6"/><char bbox="69 153 70 153" c="1"/><char bbox="74 153 75 153" c="0"/><char bbox="79 153 80 153" c="0"/><char bbox="84 153 85 153" c="0"/><char bbox="89 153 90 153" c="0"/><char bbox="94 153 95 153" c="0"/><char bbox="99 153 100 153" c="7"/><char bbox="104 153 105 153" c="1"/></span>
-    <span bbox="167 153 197 153" font="F" size="10"><char bbox="167 153 168 153" c="演"/><char bbox="172 153 173 153" c="習"/></span>
-    </page>
-  XML
+  # PDFから読み取った1科目ぶんの行(TimetableImport::TimetableRows.read が返す形)。読めなかった値は空で、要確認が付く。
+  ROWS = [{ '学期' => '前期', '講義コード' => '610000071', '科目番号' => '', '科目名' => '演習', '単位' => '',
+            '必修選択' => '', '受講年次' => '', '曜日' => '', '時限' => '', '開講区分' => '', '備考' => '',
+            '要確認' => '科目番号なし' }].freeze
 
   def build_upload(renderer)
-    TimetableImport::PdfParser.stub(:extract_xml, XML) do
+    TimetableImport::TimetableRows.stub(:read, ROWS) do
       TimetableImport::PageImages.stub(:render, renderer) do
         TimetableUpload.build_from_pdf('dummy.pdf', semester: '前期', year: 2026,
                                                     department_id: sample_department.id, filename: 'a.pdf')
