@@ -30,7 +30,7 @@ class StudentOnlyTest < ActionDispatch::IntegrationTest
       student_requests.each do |verb, path|
         public_send(verb, path)
 
-        assert_redirected_to admin_requirements_path, "#{verb} #{path}"
+        assert_redirected_to admin_requirement_sets_path, "#{verb} #{path}"
       end
     end
   end
@@ -42,7 +42,7 @@ class StudentOnlyTest < ActionDispatch::IntegrationTest
     [root_path, new_student_path].each do |path|
       get path
 
-      assert_redirected_to admin_requirements_path, path
+      assert_redirected_to admin_requirement_sets_path, path
     end
     follow_redirect!
 

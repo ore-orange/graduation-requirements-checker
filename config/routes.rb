@@ -38,7 +38,8 @@ Rails.application.routes.draw do
 
   # 管理画面。users.admin が立っていない人には、どのURLも404を返す（Admin::BaseController）。
   namespace :admin do
-    get 'requirements', to: 'requirements#show'
+    # 卒業要件。コース×入学年度ごとに、区分(箱)を樹形図で手作りする。
+    resources :requirement_sets, only: %i[index create show update destroy]
     resources :users, only: %i[index destroy]
     resources :course_registrations, only: :index
     resources :timetable_uploads, only: %i[create show destroy] do

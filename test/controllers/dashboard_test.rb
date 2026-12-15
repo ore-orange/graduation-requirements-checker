@@ -57,7 +57,7 @@ class DashboardTest < ActionDispatch::IntegrationTest
   test '管理者のタブは管理画面の3つだけで、右上に管理者のバッジを出す' do
     @student.user.update!(admin: true)
 
-    [admin_requirements_path, admin_course_registrations_path, admin_users_path].each do |path|
+    [admin_requirement_sets_path, admin_course_registrations_path, admin_users_path].each do |path|
       get path
 
       assert_response :success

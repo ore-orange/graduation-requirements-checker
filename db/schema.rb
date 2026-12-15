@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_01_055052) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_15_000000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -79,6 +79,28 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_01_055052) do
     t.string "curriculum_slug"
     t.index ["department_id", "name"], name: "index_programs_on_department_id_and_name", unique: true
     t.index ["department_id"], name: "index_programs_on_department_id"
+  end
+
+  create_table "requirement_nodes", force: :cascade do |t|
+    t.bigint "requirement_set_id", null: false
+    t.bigint "parent_id"
+    t.string "name", null: false
+    t.integer "required_credits"
+    t.integer "position", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.integer "max_credits"
+    t.index ["parent_id"], name: "index_requirement_nodes_on_parent_id"
+    t.index ["requirement_set_id"], name: "index_requirement_nodes_on_requirement_set_id"
+  end
+
+  create_table "requirement_sets", force: :cascade do |t|
+    t.bigint "program_id", null: false
+    t.integer "admission_year", null: false
+    t.integer "required_credits"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["program_id", "admission_year"], name: "index_requirement_sets_on_program_id_and_admission_year", unique: true
   end
 
   create_table "sessions", force: :cascade do |t|
@@ -185,6 +207,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_01_055052) do
   add_foreign_key "planned_courses", "courses"
   add_foreign_key "planned_courses", "students"
   add_foreign_key "programs", "departments"
+  add_foreign_key "requirement_nodes", "requirement_nodes", column: "parent_id"
+  add_foreign_key "requirement_nodes", "requirement_sets"
+  add_foreign_key "requirement_sets", "programs"
   add_foreign_key "sessions", "users"
   add_foreign_key "student_courses", "courses"
   add_foreign_key "student_courses", "students"

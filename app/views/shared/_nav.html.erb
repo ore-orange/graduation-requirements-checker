@@ -15,15 +15,16 @@
       <%# 管理者は学生の機能を使わないので、管理者と学生で出すタブを分ける。
           出さないだけでは防げないので、アクセスの制御は Admin::BaseController と StudentOnly が行う %>
       <% tabs = if Current.user&.admin?
-                  [[admin_requirements_path, '卒業要件'], [admin_course_registrations_path, '講義データ登録'],
+                  [[admin_requirement_sets_path, '卒業要件'], [admin_course_registrations_path, '講義データ登録'],
                    [admin_users_path, 'ユーザー管理']]
                 else
                   [[root_path, '卒業ダッシュボード'], [plan_path, '履修計画表'], [profile_path, 'マイページ']]
                 end %>
       <% tabs.each do |path, label| %>
-        <%# 取り込みの確認画面は「講義データ登録」の中にいる扱いにする %>
+        <%# 取り込みの確認画面は「講義データ登録」、卒業要件ごとの画面は「卒業要件」の中にいる扱いにする %>
         <% active = current_page?(path) ||
-                    (path == admin_course_registrations_path && request.path.start_with?(admin_timetable_uploads_path)) %>
+                    (path == admin_course_registrations_path && request.path.start_with?(admin_timetable_uploads_path)) ||
+                    (path == admin_requirement_sets_path && request.path.start_with?(admin_requirement_sets_path)) %>
         <%= link_to label, path,
               aria: { current: ('page' if active) },
               class: ['whitespace-nowrap px-3.5 py-1.5 rounded-lg text-xs sm:text-sm transition-all',

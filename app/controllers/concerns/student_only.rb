@@ -12,7 +12,7 @@ module StudentOnly
   private
 
   def redirect_admin_to_admin_home
-    redirect_to admin_requirements_path if Current.user&.admin?
+    redirect_to admin_requirement_sets_path if Current.user&.admin?
   end
 end
 
