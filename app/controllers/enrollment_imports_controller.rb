@@ -49,8 +49,8 @@ class EnrollmentImportsController < ApplicationController
     chosen = chosen_courses(TimetableCourseMatcher.new(curriculum: @curriculum, year: year, semester: term[:semester]))
     return back_to_upload('登録する科目が選ばれていません。') if chosen.empty?
 
-    courses = chosen.compact.uniq
-    return back_to_upload('選んだ科目が便覧に見つからなかったため、登録しませんでした。') if courses.empty?
+    courses = chosen.compact.uniq(&:course_number)
+    return back_to_upload('選んだ科目が講義登録された科目に見つからなかったため、登録しませんでした。') if courses.empty?
 
     result = TimetableRegistration.new(student: @student, year: year, semester: term[:semester], courses: courses).call
     redirect_to plan_path(term: helpers.term_param(term)), status: :see_other,
@@ -74,10 +74,9 @@ class EnrollmentImportsController < ApplicationController
   def load_confirmation
     matcher = TimetableCourseMatcher.new(curriculum: @curriculum, year: @result.year, semester: @result.semester)
     @matches = matcher.match(@result.lectures)
-    @completed_course_ids = TimetableRegistration.completed_course_ids(@student)
-    @planned_course_ids = @student.planned_courses.pluck(:course_id).to_set
-    completed_keys = Course.where(id: @completed_course_ids.to_a).pluck(:curriculum_key)
-    @choices = matcher.choices.reject { |_label, key| completed_keys.include?(key) }
+    @completed_numbers = TimetableRegistration.completed_numbers(@student)
+    @planned_numbers = @student.planned_courses.joins(:course).pluck('courses.course_number').to_set
+    @choices = matcher.choices.reject { |_label, number| @completed_numbers.include?(number) }
   end
 
   # 年度・学期が、この学生の何年の何期か。読めないときや、入学から4年の外なら nil
@@ -106,7 +105,7 @@ class EnrollmentImportsController < ApplicationController
   end
 
   # 登録する行（削除されなかった行）ごとの科目。変更した科目（文字）があればそれで、なければ科目IDで決める。
-  # どちらも便覧の選べる科目に限る。科目が分からなかった行は nil
+  # どちらも講義登録されていて、便覧で選べるか便覧に無い（専門科目（自由）の）科目に限る。科目が分からなかった行は nil
   def chosen_courses(matcher)
     submitted_rows.select { |row| row[:register] == '1' }.map do |row|
       if row[:course_text].present?

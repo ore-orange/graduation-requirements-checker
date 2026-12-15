@@ -11,14 +11,17 @@ module StudentRecordImport
       @student.planned_courses.destroy_all
       @curriculum = CurriculumRepository.find(curriculum: SampleStudent::CURRICULUM,
                                               admission_year: SampleStudent::ADMISSION_YEAR)
+      %w[知能203 知能204 知能205 知能212].each { |number| course_for(number) }
+      [[2024, '前期'], [2025, '後期']].each { |year, semester| course_for('知能203', year: year, semester: semester) }
     end
 
     def curriculum_course(number)
       @curriculum['courses'].find { |course| course['number'] == number }
     end
 
-    def course_for(number)
-      Course.find_by!(curriculum_key: curriculum_course(number).fetch('key'))
+    # その年度・学期に講義登録された講義。成績表の行の既定（2025年度 前期）に合わせてある
+    def course_for(number, year: 2025, semester: '前期')
+      SampleStudent.offer(number, year: year, semester: semester)
     end
 
     # 便覧にある番号なら、科目名と単位の既定は便覧と同じ値
@@ -28,6 +31,12 @@ module StudentRecordImport
       TranscriptParser::Entry.new(course_number: number, name: name || master&.fetch('name') || '他大の科目',
                                   credits: credits && Integer(credits), grade: grade,
                                   academic_year: Integer(year), semester: semester)
+    end
+
+    # 便覧に無い、他学部の講義。成績表の行の既定（2025年度 前期）に講義登録されている
+    def other_faculty_lecture(credits:)
+      Course.create!(course_number: '他学901', name: '他学部の専門科目', credits: credits, year: 2025, semester: '前期',
+                     lecture_code: 'other-faculty-901')
     end
 
     def import(rows, unreadable: [])
@@ -62,21 +71,82 @@ module StudentRecordImport
       assert_empty @student.student_courses
     end
 
-    test 'skips a number the curriculum does not hold' do
-      assert_equal '便覧にない科目番号です', import([row(number: '他大999')]).skipped.sole[:reason]
+    test 'skips a number the curriculum does not hold and no lecture is registered for' do
+      assert_equal '便覧になく、講義登録もされていない科目番号です', import([row(number: '他大999')]).skipped.sole[:reason]
     end
 
-    test 'tells a missing course record apart from a number the curriculum does not hold' do
-      Course.find_by!(curriculum_key: 'algorithms_and_data_structures').destroy!
-      assert_equal '科目が未登録です', import([row(number: '知能203')]).skipped.sole[:reason]
+    test 'registers a lecture the curriculum does not hold, with the credits of the registered lecture' do
+      other = other_faculty_lecture(credits: 2)
+      result = import([row(number: '他学901', name: '他学部の専門科目', credits: '2')])
+
+      enrollment = @student.student_courses.sole
+      assert_equal [other, 'completed', 2], [enrollment.course, enrollment.enrollment_status, enrollment.credits_earned]
+      assert_equal 1, result.registered
+      assert_empty result.flagged
     end
 
-    test 'does not match by course_number on the courses table' do
-      Course.find_by!(curriculum_key: 'algorithms_and_data_structures').update!(curriculum_key: nil)
+    test 'skips a lecture the curriculum does not hold when its credits disagree with the registered lecture' do
+      other_faculty_lecture(credits: 2)
+      result = import([row(number: '他学901', name: '他学部の専門科目', credits: '4')])
+
+      assert_equal '単位が講義登録と一致しません（成績表: 4、講義登録: 2）', result.skipped.sole[:reason]
+      assert_empty @student.student_courses
+    end
+
+    test 'uses the transcript credits when the registered lecture has none, and flags a different name' do
+      other_faculty_lecture(credits: nil)
+      result = import([row(number: '他学901', name: '他学部の専門科目Ⅱ', credits: '3')])
+
+      assert_equal 3, @student.student_courses.sole.credits_earned
+      assert_equal '科目名が講義登録と異なります（成績表: 他学部の専門科目Ⅱ、講義登録: 他学部の専門科目）',
+                   result.flagged.sole[:reason]
+    end
+
+    test 'tells a lecture missing from that term apart from a number the curriculum does not hold' do
+      result = import([row(number: '知能203', year: '2023')])
+
+      assert_equal '科目が未登録です', result.skipped.sole[:reason]
+      assert_empty @student.student_courses
+    end
+
+    test 'registers the lecture of the year and semester on the transcript' do
+      import([row(number: '知能203', year: '2025', semester: '後期')])
+
+      assert_equal course_for('知能203', semester: '後期'), @student.student_courses.sole.course
+    end
+
+    # 成績表には講義コードが無いので、どの講義を履修したのか決められない
+    test 'does not choose between two lectures of the same number in the same term' do
+      course_for('知能203').dup.update!(lecture_code: 'k-another-class')
       result = import([row(number: '知能203')])
 
-      assert_equal 0, result.registered
-      assert_equal '科目が未登録です', result.skipped.sole[:reason]
+      assert_empty @student.student_courses
+      assert_equal '同じ年度・学期に同じ科目番号の講義が複数あり、どれか判別できません', result.skipped.sole[:reason]
+    end
+
+    test 'updates the record of the same number and term even when it points to another lecture' do
+      other = course_for('知能203').dup.tap do |course|
+        course.update!(lecture_code: 'k-old', year: 2022)
+      end
+      record = @student.student_courses.create!(course: other, academic_year: 2025, semester: '前期',
+                                                enrollment_status: 'registered')
+      result = import([row(number: '知能203')])
+
+      assert_equal [record.id], @student.student_courses.reload.ids
+      assert_equal course_for('知能203'), record.reload.course
+      assert_equal [1, 0], [result.updated, result.removed_enrollments]
+    end
+
+    test 'removes the record and the plan that point to a lecture of another year' do
+      past = course_for('知能203', year: 2024)
+      @student.student_courses.create!(course: past, academic_year: 2024, semester: '前期',
+                                       enrollment_status: 'registered')
+      @student.planned_courses.create!(course: past, academic_year: 2026, semester: '前期')
+      result = import([row(number: '知能203')])
+
+      assert_equal [1, 1], [result.removed_enrollments, result.removed_plans]
+      assert_equal [2025], @student.student_courses.reload.pluck(:academic_year)
+      assert_empty @student.planned_courses.reload
     end
 
     test 'skips a row whose credits disagree with the curriculum' do

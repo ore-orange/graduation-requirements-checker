@@ -16,6 +16,7 @@ class TranscriptImportTest < ApplicationSystemTestCase
   test '履修計画表から成績表を取り込むと、Turbo に捨てられずに取り込み結果が出る' do
     SampleStudent.load!
     SampleStudent.student.student_courses.destroy_all
+    SampleStudent.offer('知能203', year: 2025, semester: '前期')
     visit new_session_path
     fill_in 'メールアドレス', with: SampleStudent::EMAIL
     fill_in 'パスワード', with: SampleStudent::PASSWORD

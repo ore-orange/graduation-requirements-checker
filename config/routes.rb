@@ -31,13 +31,13 @@ Rails.application.routes.draw do
 
   resources :plan_courses, only: %i[create destroy], path: 'plan/courses'
 
+  # 成績表PDFから修得単位を取り込む。結果は POST の応答として描く
+  resource :transcript_import, only: :create
+
   # 履修時間割表PDFを読み取り、履修中の科目として登録する。new が読み取り画面、create が確認画面、register が保存
   resource :enrollment_import, only: %i[new create show], path: 'plan/enrollment_import' do
     post :register
   end
-
-  # 成績表PDFから修得単位を取り込む。結果は POST の応答として描く
-  resource :transcript_import, only: :create
 
   # 管理画面。users.admin が立っていない人には、どのURLも404を返す（Admin::BaseController）。
   namespace :admin do

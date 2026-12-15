@@ -1,8 +1,8 @@
 <%# 一覧表のカード。列がせまいので科目名・単位・状態だけを出す。予定のカードは右上の×で削除できる %>
 <%
   if record.is_a?(PlannedCourse)
-    custom = custom_course?(record.course.curriculum_key)
-    credit_text = plan_credit_label(record, @courses_by_key)
+    custom = custom_course?(record.course.course_number)
+    credit_text = plan_credit_label(record, @courses_by_number)
     label = custom ? '要確認' : '予定'
     tone = custom ? 'border-dashed border-amber-300 bg-white text-amber-800' : 'border-dashed border-sky-300 bg-white text-sky-700'
     data = { plan: record.id }
