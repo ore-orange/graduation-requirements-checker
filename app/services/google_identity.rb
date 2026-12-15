@@ -3,8 +3,9 @@
 # Googleから返ってきた本人情報のうち、ログインの可否に関わる部分だけを扱う。
 # OmniAuthのAuthHashをそのままコントローラで触ると、判定がどこにあるか追えなくなるため挟む。
 class GoogleIdentity
-  # 既定は知能情報コースの学生が使うドメイン。他学部へ広げるときはENVで足す。
-  DEFAULT_DOMAINS = %w[ie.u-ryukyu.ac.jp].freeze
+  # 既定は知能情報コースの学生が使うドメインと、gmail.com。
+  # gmail.com は、学生と管理者を別のアカウントで用意して双方の画面を試せるようにするため（Issue #158）。
+  DEFAULT_DOMAINS = %w[ie.u-ryukyu.ac.jp gmail.com].freeze
 
   def self.allowed_domains
     ENV.fetch('ALLOWED_EMAIL_DOMAINS', nil)&.split(',')&.map { |domain| domain.strip.downcase }.presence ||
@@ -30,7 +31,7 @@ class GoogleIdentity
     @email_verified.to_s == 'true'
   end
 
-  # 学内のアカウントであること。hdパラメータは利用者側から渡せるため見ない。
+  # 許可したドメインのアカウントであること。hdパラメータは利用者側から渡せるため見ない。
   # 確認済みのメールアドレスのドメインだけを根拠にする。
   def allowed_domain?
     return false unless email_verified?
