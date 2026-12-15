@@ -93,7 +93,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     assert_select 'button', text: '講義を追加'
     assert_select 'dialog form input[type=file][accept="application/pdf"]'
     assert_select 'dialog', text: /必ず、読み取った内容をPDFと見比べてください/
-    assert_select 'dialog', text: /知能情報コースの授業時間配当表にのみ対応/
+    assert_select 'dialog', text: /工学部（知能情報コース・工学共通科目・工学融合科目）の授業時間配当表に対応/
   end
 
   test 'upload parses the pdf into unconfirmed rows without touching courses' do
