@@ -593,7 +593,6 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
 
   test '各画面が固有のURLで表示される' do
     { root_path => '卒業ダッシュボード',
-      requirements_path => '卒業要件の確認',
       plan_path => '履修計画表',
       profile_path => 'マイページ' }.each do |path, label|
       get path
@@ -606,7 +605,6 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
   test '各画面にほかの画面へのリンクがある' do
     get root_path
 
-    assert_select 'a[href=?]', requirements_path
     assert_select 'a[href=?]', plan_path
     assert_select 'a[href=?]', profile_path
   end
@@ -795,7 +793,7 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
 
   test '送ってきたページが計画表でないときは、フォームの項目から戻る先を決める' do
     key = @candidate.fetch('key')
-    [root_url, "https://evil.example#{requirements_path}", 'not a url'].each do |sent_from|
+    [root_url, "https://evil.example#{admin_requirements_path}", 'not a url'].each do |sent_from|
       post plan_courses_path, params: { course_key: key, term: '4-前期' }, headers: { 'Referer' => sent_from }
       assert_redirected_to plan_path(term: '4-前期')
       @student.planned_courses.delete_all

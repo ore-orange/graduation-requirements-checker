@@ -17,7 +17,7 @@
       <% paginator.window.each do |number| %>
         <li>
           <% if number == paginator.page %>
-            <span aria-current="page" class="inline-block min-w-9 rounded border border-slate-900 bg-slate-900 px-3 py-1 text-center font-semibold text-white"><%= number %></span>
+            <span aria-current="page" class="inline-block min-w-9 rounded border border-indigo-600 bg-indigo-600 px-3 py-1 text-center font-semibold text-white"><%= number %></span>
           <% else %>
             <%= link_to number, path.call(number), class: link_class %>
           <% end %>
