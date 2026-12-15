@@ -11,8 +11,7 @@
     </div>
 
     <div class="demo-panel">
-      <%= form_with model: @student, url: student_path, class: 'space-y-4',
-                    data: { controller: 'dependent-select' } do |form| %>
+      <%= form_with model: @student, url: student_path, class: 'space-y-4' do |form| %>
         <% if @student.errors.any? %>
           <ul class="rounded-lg bg-rose-50 px-4 py-3 text-sm text-rose-700">
             <% @student.errors.full_messages.each do |message| %>
@@ -25,23 +24,14 @@
           <%= form.label :program_id, 'コース', class: 'demo-label' %>
           <%= form.collection_select :program_id, @programs, :id, :full_name,
                                      { include_blank: '選択してください' },
-                                     class: 'demo-input',
-                                     data: { dependent_select_target: 'parent',
-                                             action: 'change->dependent-select#filter' } %>
+                                     class: 'demo-input' %>
         </div>
 
         <div>
           <%= form.label :admission_year, '入学年度', class: 'demo-label' %>
-          <%# 年度はコースごとに違う。カリキュラムを用意している年度だけを出し、
-              選ばれたコースの optgroup だけを dependent-select が残す。 %>
-          <%= form.select :admission_year,
-                          @programs.to_h { |program|
-                            [program.full_name,
-                             program.available_years.reverse.map { |year| ["#{year}年度", year] }]
-                          },
-                          { include_blank: '選択してください' },
-                          class: 'demo-input',
-                          data: { dependent_select_target: 'child' } %>
+          <%# 卒業要件をまだ用意していない年度も選べる。その場合、画面は「準備中」になる %>
+          <%= form.select :admission_year, Student.admission_years.map { |year| ["#{year}年度", year] },
+                          { include_blank: '選択してください' }, class: 'demo-input' %>
         </div>
 
         <%= form.submit '登録する', class: 'demo-button w-full' %>

@@ -279,15 +279,20 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
     assert_redirected_to new_student_path
   end
 
-  test 'カリキュラムを登録していない学科では初期設定の案内を出す' do
+  test '卒業要件が準備中の学生は、画面には入れるが、中身の代わりに準備中を出す' do
     @student.program.update!(curriculum_slug: nil)
 
-    get root_path
+    [root_path, plan_path, profile_path, new_enrollment_import_path].each do |path|
+      get path
+      assert_response :success
+      assert_select '[data-preparing]', text: /#{@student.admission_year}年度入学の卒業要件は、ただいま準備中です/
+      # ほかの画面へ移れるよう、ナビゲーションは出す
+      assert_select "nav a[href='#{plan_path}']"
+    end
 
-    assert_response :service_unavailable
-    assert_select '[data-setup]', count: 1
-    # この画面から抜ける手段がないと、別のアカウントに移れなくなる
-    assert_select "form[action='#{session_path}'] button", text: 'ログアウト', count: 1
+    assert_no_difference 'PlannedCourse.count' do
+      post plan_courses_path, params: { course_key: @candidate.fetch('key'), term: CURRENT_TERM }
+    end
   end
 
   test '履修計画表は指定した学期の履修履歴だけを表示する' do
