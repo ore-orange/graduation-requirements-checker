@@ -31,6 +31,11 @@ Rails.application.routes.draw do
 
   resources :plan_courses, only: %i[create destroy], path: 'plan/courses'
 
+  # 成績表PDFを読み取り、修得済みの科目として登録する。new が読み取り画面、create が確認画面、register が保存
+  resource :transcript_import, only: %i[new create show], path: 'plan/transcript_import' do
+    post :register
+  end
+
   # 履修時間割表PDFを読み取り、履修中の科目として登録する。new が読み取り画面、create が確認画面、register が保存
   resource :enrollment_import, only: %i[new create show], path: 'plan/enrollment_import' do
     post :register

@@ -1,6 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 
-// 履修時間割表の確認画面の全体。件数と単位の合計を出し、登録してよいかを確かめる。
+// 履修時間割表と成績表の確認画面の全体。件数と単位の合計を出し、登録してよいかを確かめる。
 // 1科目ごとの動きは enrollment_row_controller.js。
 export default class extends Controller {
   static targets = ["summary", "error", "list", "template", "addButton"]

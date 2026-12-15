@@ -29,7 +29,26 @@ module StudentWorkspace
     return redirect_to new_student_path if @student.nil?
 
     @curriculum = @student.curriculum
-    @courses_by_key = @curriculum.fetch('courses').index_by { |course| course.fetch('key') }
+    # 番号の無い便覧の科目は入れない。入れると、番号の無い講義がすべてその科目とみなされる
+    @courses_by_number = @curriculum.fetch('courses').select { |course| course['number'].present? }
+                                    .index_by { |course| course['number'] }
+  end
+
+  # 学期（前期・後期）ごとの、計画表で選べる講義。講義登録された講義から作り、科目名・単位などもそこから取る。
+  # 便覧からは「区分とその対象の科目番号」だけを使う。便覧で選べない科目（自コースの工学融合など）は除く。
+  def plannable_offerings_by_semester
+    @plannable_offerings_by_semester ||= Course.offerings_by_semester.transform_values do |courses|
+      courses.select { |course| plannable_category(course.course_number) }
+    end
+  end
+
+  # 計画表で予定に入れるときの区分。便覧に番号があればその区分、無ければ専門科目（自由）。
+  # 便覧にあっても選べない科目は nil。
+  def plannable_category(number)
+    return Course::FREE_ELECTIVE_CATEGORY if Course.free_elective_number?(number, @courses_by_number)
+
+    course = @courses_by_number[number]
+    course['category'] if course&.fetch('selectable', false) == true
   end
 
   def enrollments
@@ -50,17 +69,19 @@ module StudentWorkspace
   def assess
     unresolved = @other_enrollments.select { |enrollment| enrollment.enrollment_status == 'unknown' }
     GraduationAssessment.new(curriculum: @curriculum).call(
-      completed: @completed.map(&:assessment_entry),
-      registered: @current.map(&:assessment_entry),
+      completed: assessment_entries(@completed),
+      registered: assessment_entries(@current),
       planned: @plans.map { |plan| planned_entry(plan) },
-      unresolved: unresolved.map(&:assessment_entry)
+      unresolved: assessment_entries(unresolved)
     )
   end
 
+  def assessment_entries(enrollments) = enrollments.map { |enrollment| enrollment.assessment_entry(@courses_by_number) }
+
   def planned_entry(plan)
-    course = @courses_by_key[plan.course.curriculum_key]
+    course = @courses_by_number[plan.course.course_number]
     credits = course ? course.fetch('credits') : plan.course.credits
-    { key: plan.course.curriculum_key, credits: credits, approved: nil, name: plan.course.name }
+    plan.course.assessment_identity(@courses_by_number).merge(credits: credits, approved: nil, name: plan.course.name)
   end
 
   # URL の "2-後期" を学期にする。読めない値は nil。

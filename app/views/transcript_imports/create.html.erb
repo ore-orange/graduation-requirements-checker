@@ -1,0 +1,71 @@
+<% content_for :title, "読み取った内容の確認 | #{app_name}" %>
+<%
+  ready_credits = @rows.uniq { |row| row.course.course_number }.sum { |row| row.credits.to_f }
+  ready_count = @rows.uniq { |row| row.course.course_number }.size
+%>
+<div class="mx-auto max-w-3xl space-y-6">
+  <header>
+    <%= link_to '← 計画表にもどる', plan_path, class: 'text-sm font-semibold text-slate-600 underline underline-offset-4' %>
+    <h1 class="mt-4 text-3xl font-bold tracking-tight text-slate-900">読み取った内容の確認</h1>
+    <p class="mt-3 text-slate-700">修得済みとして登録する科目を確かめてください。違う科目があれば、変更や削除ができます。</p>
+    <p class="mt-2 text-sm text-slate-500">
+      同じ学期にある同じ科目の記録は修得済みになり、別の学期にある同じ科目の修得済みの記録は削除されます。履修中の科目と将来計画は変わりません。
+    </p>
+  </header>
+
+  <%# 「完了」で送る。保存のあとは計画表にリダイレクトするので、Turbo のままでよい %>
+  <%= form_with url: register_transcript_import_path, class: 'space-y-6', autocomplete: 'off',
+                data: { controller: 'enrollment-form', enrollment_form_next_index_value: @rows.size,
+                        action: 'submit->enrollment-form#check enrollment-row:changed->enrollment-form#update ' \
+                                'enrollment-row:discard->enrollment-form#discard' } do |form| %>
+    <section class="demo-panel space-y-4" aria-labelledby="courses-heading">
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="courses-heading" class="text-xl font-bold text-slate-900">修得済みとして登録する科目</h2>
+        <p class="text-sm text-slate-600" data-enrollment-form-target="summary"><%= ready_count %>件・<%= credit_number(ready_credits) %>単位</p>
+      </div>
+
+      <%# 登録できない行（不可・講義登録された講義に結べなかった行など）は出さない。出さなかった行があることだけ知らせる %>
+      <% if @hidden %>
+        <p data-hidden-rows class="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+          不可の科目と、読み取れなかった科目は表示していません。足りない科目があれば「科目を足す」から足せます。
+        </p>
+      <% end %>
+
+      <% if @rows.empty? %>
+        <p class="rounded-lg bg-slate-50 p-4 text-slate-600">
+          このPDFから登録できる科目を読み取れませんでした。「科目を足す」から選んで登録することもできます。
+        </p>
+      <% end %>
+
+      <%# 「変更」「科目を足す」で科目を選ぶときの候補。学期ごとに分け、打った文字で絞られる（ブラウザの機能） %>
+      <% @terms.each do |term| %>
+        <datalist id="<%= transcript_choices_id(term[:value]) %>">
+          <% term[:term].choices.each do |course| %>
+            <option value="<%= course_choice_label(course) %>" data-credits="<%= term[:term].master(course)[:credits] %>"></option>
+          <% end %>
+        </datalist>
+      <% end %>
+
+      <ul class="divide-y divide-slate-200" data-enrollment-form-target="list">
+        <% @rows.each_with_index do |row, index| %>
+          <%= render 'row', row: row, index: index %>
+        <% end %>
+      </ul>
+
+      <%# PDFから読み取れなかった科目を足す。押すと、下の形の行が一覧の最後に増える %>
+      <template data-enrollment-form-target="template">
+        <%= render 'row', row: nil, index: 'NEW_INDEX' %>
+      </template>
+      <button type="button" class="rounded-lg border border-dashed border-slate-400 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              data-enrollment-form-target="addButton" data-action="enrollment-form#add">＋ 科目を足す</button>
+    </section>
+
+    <div class="space-y-3">
+      <p role="alert" data-enrollment-form-target="error" hidden class="text-right text-sm font-semibold text-red-700"></p>
+      <div class="flex flex-wrap justify-end gap-3">
+        <%= link_to '別のPDFを読み取る', new_transcript_import_path, class: 'demo-button-secondary' %>
+        <%= form.submit '完了', class: 'demo-button' %>
+      </div>
+    </div>
+  <% end %>
+</div>

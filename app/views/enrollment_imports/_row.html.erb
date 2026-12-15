@@ -9,7 +9,7 @@
           elsif course then course_choice_label(course)
           else "「#{lecture.name || "講義コード #{lecture.lecture_code}"}」"
           end
-  credits = course && @courses_by_key.dig(course.curriculum_key, 'credits')
+  credits = course && @courses_by_number.dig(course.course_number, 'credits')
   # 講義コードで決まった科目は、PDFと名前が違うことがある。そのときだけPDFの名前も見せる
   renamed = course && lecture.name.present? &&
             TimetableCourseMatcher.normalize(lecture.name) != TimetableCourseMatcher.normalize(course.name)
@@ -44,10 +44,10 @@
           <% when :ambiguous %>
             <p class="mt-1 text-sm text-amber-800">候補が複数あります。科目を選んでください。</p>
           <% when :not_found %>
-            <p class="mt-1 text-sm text-amber-800">便覧に見つかりませんでした。</p>
+            <p class="mt-1 text-sm text-amber-800">講義登録された科目に見つかりませんでした。</p>
           <% when :matched %>
             <% if renamed %><p class="mt-1 text-sm text-slate-500">PDFでは「<%= lecture.name %>」</p><% end %>
-            <% if @planned_course_ids.include?(course.id) %>
+            <% if @planned_numbers.include?(course.course_number) %>
               <p class="mt-1 text-sm text-slate-500">将来計画から履修中に移します。</p>
             <% end %>
           <% end %>
@@ -68,8 +68,8 @@
           <select class="<%= field_class %>" aria-label="登録する科目" data-enrollment-row-target="field"
                   data-action="change->enrollment-row#select keydown.esc->enrollment-row#escape">
             <option value="">科目を選んでください</option>
-            <% match.candidates.reject { |candidate| @completed_course_ids.include?(candidate.id) }.each do |candidate| %>
-              <option value="<%= candidate.id %>" data-credits="<%= @courses_by_key.dig(candidate.curriculum_key, 'credits') %>"><%= course_choice_label(candidate) %></option>
+            <% match.candidates.reject { |candidate| @completed_numbers.include?(candidate.course_number) }.each do |candidate| %>
+              <option value="<%= candidate.id %>" data-credits="<%= @courses_by_number.dig(candidate.course_number, 'credits') %>"><%= course_choice_label(candidate) %></option>
             <% end %>
           </select>
         <% else %>
@@ -85,6 +85,6 @@
         <button type="button" class="<%= button %>" data-enrollment-row-target="restoreButton" data-action="enrollment-row#restore">元に戻す</button>
       </div>
     </div>
-    <p role="alert" data-enrollment-row-target="error" hidden class="mt-1 text-right text-sm text-red-700">便覧に見つかりません。出てくる候補から選んでください。</p>
+    <p role="alert" data-enrollment-row-target="error" hidden class="mt-1 text-right text-sm text-red-700">講義登録された科目に見つかりません。出てくる候補から選んでください。</p>
   </li>
 <% end %>

@@ -12,7 +12,8 @@ class GraduationAssessment
       pending = future.group_by { |entry| entry[:key] }
       (earned.keys | pending.keys).each do |key|
         # 再履修予定で実際の修得単位を名目単位へ置き換えない。
-        normalize(earned.key?(key) ? earned.fetch(key) : pending.fetch(key), @catalogue.find(key))
+        entries = earned.key?(key) ? earned.fetch(key) : pending.fetch(key)
+        normalize(entries, @catalogue.find(key) || @catalogue.free_elective(entries.first))
       end
       unresolved.each { |entry| normalize_unresolved(entry) }
     end
@@ -57,6 +58,8 @@ class GraduationAssessment
         return '科目の卒業要件上の分類が未確認'
       end
       return course['review_reason'] if course['review_reason'].present?
+      # 講義登録から来た科目は便覧に載っていないので、便覧の参照先は問わない
+      return if course['registered_lecture']
       return unless course['source'].blank? || course['source_page'].blank?
 
       '分類・算入を確認する一次資料の参照先が未確認'
@@ -106,7 +109,7 @@ class GraduationAssessment
     end
 
     def normalize_unresolved(entry)
-      course = @catalogue.find(entry[:key])
+      course = @catalogue.find(entry[:key]) || @catalogue.free_elective(entry)
       excluded = @catalogue.exclusion(course) if course
       reason = excluded || entry[:reason] || '履修状態が未確認のため実績・見込みのいずれにも算入していません'
       @ledger.external(entry, course, reason, review: excluded.nil?)
