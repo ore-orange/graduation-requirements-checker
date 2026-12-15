@@ -41,6 +41,35 @@ class Course < ApplicationRecord
     (in_term + others).uniq(&:course_number).index_by(&:course_number)
   end
 
+  # 便覧に科目番号の無い講義を入れる区分。他コース・他学部等の専門科目として、専門科目（自由）に数える。
+  FREE_ELECTIVE_CATEGORY = 'free'
+
+  # 便覧に無い、講義登録された科目の番号か。番号の無い講義と、以前の自由入力（custom:区分）は含めない。
+  # courses_by_number は便覧の科目を科目番号で引けるハッシュ。
+  def self.free_elective_number?(number, courses_by_number)
+    number.present? && !number.start_with?('custom:') && !courses_by_number.key?(number)
+  end
+
+  # 学期（前期・後期）ごとに、その学期に開講される講義を科目番号ごとに1件ずつ返す。
+  # { '前期' => [Course, ...], '後期' => [...] } の形で、各学期の中は科目番号の順。番号の無い講義は入れない。
+  # 同じ科目が何年度ぶんも登録されていれば、いちばん新しい年度の講義にする。
+  def self.offerings_by_semester
+    newest_first = offered.where.not(course_number: nil).sort_by { |course| [-course.year.to_i, course.id] }
+    newest_first.group_by(&:semester).transform_values do |courses|
+      courses.uniq(&:course_number).sort_by(&:course_number)
+    end
+  end
+
+  # 卒業判定で科目を見分ける項目。便覧にある科目は便覧のキー、便覧に無い講義登録の科目は
+  # 専門科目（自由）として科目番号から作ったキーを渡す。どちらでもなければ key は nil で、判定では要確認になる。
+  def assessment_identity(courses_by_number)
+    if Course.free_elective_number?(course_number, courses_by_number)
+      return { key: "free:#{course_number}", category: FREE_ELECTIVE_CATEGORY }
+    end
+
+    { key: courses_by_number.dig(course_number, 'key') }
+  end
+
   # 科目番号と科目名ごとの受講年次。同じ科目が何年度ぶんも取り込まれていれば、いちばん新しい年度の値を使う。
   # 学科を渡すと、その学科と学科の無い開講だけを見る。他学科の配当表の年次が混ざらないようにするため。
   # courses は [科目番号, 科目名] の配列。

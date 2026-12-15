@@ -4,7 +4,7 @@ import { Controller } from "@hotwired/stimulus"
 //   show    … ふだん（「変更」「削除」）
 //   edit    … 「変更」を押したあと（科目を選ぶ欄と「キャンセル」）
 //   removed … 「削除」を押したあと（「元に戻す」）
-// decided は、登録する科目が決まっているか。PDFの科目が便覧に見つからなければ、選ぶまで false。
+// decided は、登録する科目が決まっているか。PDFの科目が講義登録された科目に見つからなければ、選ぶまで false。
 // added は「科目を足す」で足した行。はじめから選ぶ欄を出し、キャンセル・削除で行ごと消す（消すのは enrollment_form_controller.js）。
 export default class extends Controller {
   static targets = ["show", "edit", "removed", "name", "note", "credits", "field", "error",

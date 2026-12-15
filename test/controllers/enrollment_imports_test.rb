@@ -79,10 +79,10 @@ class EnrollmentImportsTest < ActionDispatch::IntegrationTest
     assert_select "input[name='rows[0][course_id]'][value='#{course_for('machine_learning').id}']"
   end
 
-  test '便覧に見つからない科目は、PDFの名前を出して選ばせる' do
+  test '講義登録された科目に見つからない科目は、PDFの名前を出して選ばせる' do
     upload
 
-    assert_select 'li[data-status=not_found]', text: /「便覧にない科目」.*便覧に見つかりませんでした/m
+    assert_select 'li[data-status=not_found]', text: /「便覧にない科目」.*講義登録された科目に見つかりませんでした/m
     assert_select 'li[data-status=not_found] button', text: '科目を選ぶ'
     assert_select 'li[data-status=not_found] input[list=course-choices]'
     assert_select 'datalist#course-choices option[value=?]', '知能326 機械学習'
@@ -183,7 +183,7 @@ class EnrollmentImportsTest < ActionDispatch::IntegrationTest
     end
 
     assert_redirected_to new_enrollment_import_path
-    assert_match '便覧に見つからなかった', flash[:alert]
+    assert_match '講義登録された科目に見つからなかった', flash[:alert]
   end
 
   test '登録すると、その学期の履修中の科目が入れ替わり、計画表のその学期にもどる' do
@@ -260,7 +260,7 @@ class EnrollmentImportsTest < ActionDispatch::IntegrationTest
     assert_no_difference ['StudentCourse.count', 'PlannedCourse.count'] do
       register(%w[fusion_intelligent_informatics_intelligent_robotics])
       assert_redirected_to new_enrollment_import_path
-      assert_equal '選んだ科目が便覧に見つからなかったため、登録しませんでした。', flash[:alert]
+      assert_equal '選んだ科目が講義登録された科目に見つからなかったため、登録しませんでした。', flash[:alert]
 
       register_rows([{ course_id: course_for('machine_learning').id }])
       assert_equal '登録する科目が選ばれていません。', flash[:alert]

@@ -63,15 +63,15 @@ module StudentWorkspaceHelper
   def credit_number(val) = val.nil? ? '0' : number_with_precision(val, precision: 2, strip_insignificant_zeros: true)
 
   def catalogue_availability(course, unavailable_numbers:)
-    return '追加済み・修得済み・履修中' if unavailable_numbers.include?(course['number'])
-
-    '選択対象外' unless course['selectable'] == true
+    '追加済み・修得済み・履修中' if unavailable_numbers.include?(course.course_number)
   end
 
   def course_category(course_number, courses_by_number)
     return courses_by_number[course_number]['category'] if courses_by_number.key?(course_number)
 
-    custom_course?(course_number) ? course_number.split(':')[1] : 'excluded'
+    return course_number.split(':')[1] if custom_course?(course_number)
+
+    Course.free_elective_number?(course_number, courses_by_number) ? Course::FREE_ELECTIVE_CATEGORY : 'excluded'
   end
 
   def category_credits(enrollments, plans, categories, courses_by_number)

@@ -381,6 +381,27 @@ class GraduationAssessmentTest < ActiveSupport::TestCase
     assert_equal :satisfied, check(snapshot, 'required_all').status
   end
 
+  test '便覧に無い講義登録の科目は、専門科目（自由）として専門選択の合計に算入する' do
+    @completed.reject! { |row| row[:key] == 'free' }
+    @completed << { key: 'free:他学901', category: 'free', name: '他学部の専門科目', credits: 11, approved: nil }
+    snapshot = assess.actual
+
+    assert_equal :satisfied, snapshot.status
+    assert_equal 130, snapshot.counted_credits
+    assert_equal :satisfied, check(snapshot, 'elective_total').status
+    assert_equal 11, course(snapshot, 'free:他学901').counted_credits
+  end
+
+  test '専門科目（自由）として渡す科目も、単位が無ければ算入せず要確認にする' do
+    @completed.reject! { |row| row[:key] == 'free' }
+    @completed << { key: 'free:他学901', category: 'free', name: '他学部の専門科目', credits: nil, approved: nil }
+    snapshot = assess.actual
+
+    assert_equal :needs_review, snapshot.status
+    assert_equal :needs_review, check(snapshot, 'elective_total').status
+    assert_equal 0, course(snapshot, 'free:他学901').counted_credits
+  end
+
   test 'explicitly excluded courses neither count nor trigger review for missing credits' do
     add('information_science_exercise', 'excluded', nil)
     @completed << entry('information_science_exercise')

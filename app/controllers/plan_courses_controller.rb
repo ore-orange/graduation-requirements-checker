@@ -56,7 +56,7 @@ class PlanCoursesController < ApplicationController
     plan_path(term: (helpers.term_param(@term) if @term), **catalogue_pane_params)
   end
 
-  # 便覧のパネルを開いていたら（pane=catalogue）、戻ったあとも開いたままにして、
+  # 科目のパネルを開いていたら（pane=catalogue）、戻ったあとも開いたままにして、
   # 検索語（q）と、一覧で選んだ追加先の学期（add_to）も残す。
   def catalogue_pane_params
     pane, query, add_to = params.permit(:pane, :q, :add_to).values_at(:pane, :q, :add_to)
@@ -68,11 +68,10 @@ class PlanCoursesController < ApplicationController
     find_offered_course(number) if number.is_a?(String)
   end
 
-  # 便覧で選べて、講義登録もされている科目。courses の行は講義登録だけが作るので、ここでは探すだけ。
+  # 追加する学期（前期・後期）に開講される講義のうち、区分のある科目。計画表の選択肢と同じ範囲。
+  # courses の行は講義登録だけが作るので、ここでは探すだけ。
   def find_offered_course(number)
-    return unless @courses_by_number.dig(number, 'selectable') == true
-
-    Course.offerings_by_number([number])[number]
+    plannable_offerings_by_semester.fetch(@term[:semester], []).find { |course| course.course_number == number }
   end
 
   # 自由入力の科目は以前に追加された予定だけが残っている。その最後の予定を消したら科目も消す

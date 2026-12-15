@@ -31,6 +31,23 @@ module StudentWorkspace
                                     .index_by { |course| course['number'] }
   end
 
+  # 学期（前期・後期）ごとの、計画表で選べる講義。講義登録された講義から作り、科目名・単位などもそこから取る。
+  # 便覧からは「区分とその対象の科目番号」だけを使う。便覧で選べない科目（自コースの工学融合など）は除く。
+  def plannable_offerings_by_semester
+    @plannable_offerings_by_semester ||= Course.offerings_by_semester.transform_values do |courses|
+      courses.select { |course| plannable_category(course.course_number) }
+    end
+  end
+
+  # 計画表で予定に入れるときの区分。便覧に番号があればその区分、無ければ専門科目（自由）。
+  # 便覧にあっても選べない科目は nil。
+  def plannable_category(number)
+    return Course::FREE_ELECTIVE_CATEGORY if Course.free_elective_number?(number, @courses_by_number)
+
+    course = @courses_by_number[number]
+    course['category'] if course&.fetch('selectable', false) == true
+  end
+
   def enrollments
     @enrollments ||= @student.student_courses.includes(:course).order(:academic_year, :id).to_a
   end
@@ -61,7 +78,7 @@ module StudentWorkspace
   def planned_entry(plan)
     course = @courses_by_number[plan.course.course_number]
     credits = course ? course.fetch('credits') : plan.course.credits
-    { key: course&.fetch('key'), credits: credits, approved: nil, name: plan.course.name }
+    plan.course.assessment_identity(@courses_by_number).merge(credits: credits, approved: nil, name: plan.course.name)
   end
 
   # URL の "2-後期" を学期にする。読めない値は nil。

@@ -135,6 +135,17 @@ class TimetableCourseMatcherTest < ActiveSupport::TestCase
     assert_nil matcher.selectable_course(nil)
   end
 
+  test '便覧に無い講義登録の科目も、講義コード・科目名・候補・科目IDのどれでも決まる' do
+    other = Course.create!(course_number: '他学901', name: '他学部の専門科目', credits: 2, year: 2026, semester: '後期',
+                           lecture_code: '617099001')
+
+    assert_equal other, match(lecture('名前がちがっても', code: '617099001')).course
+    assert_equal other, match(lecture('他学部の専門科目', code: '617000009')).course
+    assert_equal '他学901', matcher.choices['他学901 他学部の専門科目']
+    assert_equal other, matcher.course_for_text('他学901')
+    assert_equal other, matcher.selectable_course(other.id)
+  end
+
   test '便覧にない科目や、名前を読めなかった講義は見つからない' do
     assert_equal :not_found, match(lecture('便覧にない科目')).status
     assert_equal :not_found, match(lecture(nil)).status

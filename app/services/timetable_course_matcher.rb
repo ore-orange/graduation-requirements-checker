@@ -3,7 +3,8 @@
 # 履修時間割表から読み取った講義（EnrollmentTimetable::PdfParser::Lecture）が、
 # アプリの中のどの科目（Course）かを決める。
 #
-# 計画表の「＋ 科目を追加」と同じく、その学生の便覧で選べて（selectable: true）、講義登録もされている科目だけを相手にする。
+# 計画表の「＋ 科目を追加」と同じく、講義登録された科目のうち、その学生の便覧で選べる科目（selectable: true）と、
+# 便覧に無い科目（専門科目（自由）として数える）を相手にする。科目名は講義登録の値を使う。
 # 同じ科目かどうかは科目番号で見る。講義は年度・学期ごとに別の行なので、その学期の講義を優先して1つに決める。
 # 他コース向けの融合科目は、自コースの同名科目と区別するため selectable: false になっている。
 #
@@ -23,13 +24,12 @@ class TimetableCourseMatcher
   end
 
   def initialize(curriculum:, year:, semester:)
-    selectable = curriculum.fetch('courses').select { |course| course['selectable'] == true }
+    catalogue = curriculum.fetch('courses').select { |course| course['number'].present? }
+                          .index_by { |course| course['number'] }
+    selectable = catalogue.values.select { |course| course['selectable'] == true }.pluck('number')
     # 科目番号ごとの、登録する講義。講義登録されていない科目は入らない
-    @offerings = Course.offerings_by_number(selectable.pluck('number'), year: year, semester: semester)
-    selectable = selectable.select { |course| @offerings.key?(course['number']) }
-    @numbers_by_name = selectable.group_by { |course| self.class.normalize(course.fetch('name')) }
-                                 .transform_values { |courses| courses.pluck('number') }
-    @number_by_choice = selectable.to_h { |course| ["#{course['number']} #{course.fetch('name')}", course['number']] }
+    @offerings = Course.offerings_by_number(selectable + free_numbers(catalogue), year: year, semester: semester)
+    index_names(@offerings.values.sort_by(&:course_number))
     @year = year
     @semester = semester
   end
@@ -54,6 +54,19 @@ class TimetableCourseMatcher
   end
 
   private
+
+  # 科目名から科目番号を、選び直しの候補（「番号 名前」）から科目番号を引けるようにする
+  def index_names(lectures)
+    @numbers_by_name = lectures.group_by { |course| self.class.normalize(course.name) }
+                               .transform_values { |courses| courses.map(&:course_number) }
+    @number_by_choice = lectures.to_h { |course| ["#{course.course_number} #{course.name}", course.course_number] }
+  end
+
+  # 講義登録されていて、便覧に番号の無い科目の番号
+  def free_numbers(catalogue)
+    Course.offered.where.not(course_number: catalogue.keys).distinct.pluck(:course_number)
+          .select { |number| Course.free_elective_number?(number, catalogue) }
+  end
 
   def match_one(lecture)
     course = by_lecture_code(lecture.lecture_code)
