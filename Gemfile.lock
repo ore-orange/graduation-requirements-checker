@@ -1,6 +1,7 @@
 GEM
   remote: https://rubygems.org/
   specs:
+    Ascii85 (2.0.2)
     action_text-trix (2.1.19)
       railties
     actioncable (8.1.4.1)
@@ -77,6 +78,7 @@ GEM
       uri (>= 0.13.1)
     addressable (2.10.0)
       public_suffix (>= 2.0.2, < 8.0)
+    afm (1.0.1)
     anonymous_loader (0.1.5)
       version_gem (~> 1.1, >= 1.1.17)
     ast (2.4.3)
@@ -129,6 +131,7 @@ GEM
       raabro (~> 1.4)
     globalid (1.4.0)
       activesupport (>= 6.1)
+    hashery (2.2.2)
     hashie (5.2.0)
       logger
     i18n (1.15.2)
@@ -237,6 +240,11 @@ GEM
     parser (3.3.14.0)
       ast (~> 2.4.1)
       racc
+    pdf-reader (2.16.0)
+      Ascii85 (>= 1.0, < 3.0, != 2.0.0)
+      afm (>= 0.2.1, < 2)
+      hashery (~> 2.0)
+      ttfunk
     pg (1.7.0-aarch64-linux)
     pg (1.7.0-x86_64-linux)
     pp (0.6.4)
@@ -392,6 +400,7 @@ GEM
     thruster (0.1.28-x86_64-linux)
     timeout (0.6.1)
     tsort (0.2.0)
+    ttfunk (1.7.0)
     turbo-rails (2.0.23)
       actionpack (>= 7.1.0)
       railties (>= 7.1.0)
@@ -437,6 +446,7 @@ DEPENDENCIES
   minitest-mock (~> 5.27)
   omniauth-google-oauth2
   omniauth-rails_csrf_protection
+  pdf-reader (~> 2.16)
   pg (~> 1.1)
   propshaft
   puma (>= 5.0)
