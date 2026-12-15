@@ -5,6 +5,7 @@ module TimetableImport
   # 表として読み解くのは呼び出し側。PDFの中身が配当表かどうかは見ない。
   # 位置の単位はポイント(約0.35mm)で、ページの左上から右へ x、下へ y を測る。
   module PdfLayout
+    # 読み取れないPDF。講義登録の画面は、この文をそのまま出す(TimetableUploadsController)。
     class Error < StandardError; end
 
     SPACES = [' ', '　'].freeze

@@ -2,7 +2,7 @@
 
 module TimetableImport
   # 授業時間配当表PDFの全ページを、講義1件ずつの行にする。
-  # 行は、日本語の見出しをキーにしたハッシュ(PdfParser と同じ形)。確認画面と保存はこの形を受け取る。
+  # 行は、日本語の見出しをキーにしたハッシュ。確認画面(TimetableUploadRow.attributes_from_parsed)と保存はこの形を受け取る。
   # 読み取りに自信のない値には「要確認」に理由を入れる。人が直して空にするまでDBには保存されない。
   class TimetableRows
     REQUIREMENTS = { '必' => '必修', '選' => '選択' }.freeze

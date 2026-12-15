@@ -12,32 +12,29 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     sign_in_as(User.create!(email: 'course-registrar@example.test', password: 'a-test-password'))
   end
 
-  # gsの出力と同じ形の座標付きXML。1科目ぶん。
-  def timetable_xml(periods: '2・3')
-    cells = { 64 => '610000071', 107 => '工共100', 167 => '工学基礎演習', 250 => '2', 310 => '必', 477 => '1',
-              505 => '金', 523 => periods, 686 => '1Q' }
-    spans = cells.map { |left, text| span(text, left, 153) } + [span('(許可コード)', 723, 124)]
-    "<page>\n#{spans.join("\n")}\n</page>\n"
-  end
+  # PDFから読み取った1科目ぶんの行(TimetableImport::TimetableRows.read が返す形)。
+  PARSED_ROW = { '学期' => '前期', '講義コード' => '610000071', '科目番号' => '工共100', '科目名' => '工学基礎演習',
+                 '単位' => '2', '必修選択' => '必修', '受講年次' => '1', '曜日' => '金', '時限' => '2・3',
+                 '開講区分' => '1Q', '備考' => '', '要確認' => '' }.freeze
 
-  def span(text, left, top)
-    chars = text.chars.map { |char| %(<char bbox="#{left} #{top} #{left + 1} #{top}" c="#{CGI.escapeHTML(char)}"/>) }
-    %(<span bbox="#{left} #{top} #{left + (text.size * 5)} #{top}" font="F" size="10">#{chars.join}</span>)
-  end
-
-  def upload_pdf(xml: timetable_xml, content: "%PDF-1.4\nbody", **params)
+  def post_pdf(content, **params)
     file = Tempfile.new(['timetable', '.pdf'])
     file.write(content)
     file.rewind
     upload = Rack::Test::UploadedFile.new(file.path, 'application/pdf')
-    TimetableImport::PdfParser.stub(:extract_xml, xml) do
-      # 画像化(gs)はテストでは動かさない。ページ画像を使うテストは自分で置く。
-      TimetableImport::PageImages.stub(:render, ->(_pdf, _dir) { 0 }) do
-        post timetable_uploads_path, params: upload_params(pdf: upload, **params), env: ENV_LOCAL
-      end
-    end
+    post timetable_uploads_path, params: upload_params(pdf: upload, **params), env: ENV_LOCAL
   ensure
     file&.close!
+  end
+
+  # 読み取りの結果を rows に差し替えて送る。PDFの読み取りそのもののテストは test/lib/timetable_import にある。
+  def upload_pdf(rows: [PARSED_ROW], content: "%PDF-1.4\nbody", **params)
+    TimetableImport::TimetableRows.stub(:read, rows) do
+      # 画像化(gs)はテストでは動かさない。ページ画像を使うテストは自分で置く。
+      TimetableImport::PageImages.stub(:render, ->(_pdf, _dir) { 0 }) do
+        post_pdf(content, **params)
+      end
+    end
   end
 
   # 取り込みのモーダルが送る内容。引数で一部だけ差し替えられる。
@@ -303,9 +300,17 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
 
   test 'upload reports a pdf without any course rows' do
     assert_no_difference 'TimetableUpload.count' do
-      upload_pdf(xml: "<page>\n</page>")
+      upload_pdf(rows: [])
     end
     assert_match '科目の行を見つけられません', flash[:alert]
+  end
+
+  test 'upload reports a pdf that cannot be read, without replacing the reader' do
+    assert_no_difference 'TimetableUpload.count' do
+      post_pdf("%PDF-1.4\nこれは壊れたPDF")
+    end
+    assert_redirected_to course_registrations_path
+    assert_match 'PDFを読み取れませんでした', flash[:alert]
   end
 
   test 'fixed-value fields are selects, the period is free input, and the page has one save button in the footer' do
