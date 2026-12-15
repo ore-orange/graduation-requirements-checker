@@ -11,14 +11,14 @@
 <div data-controller="add-row">
 <div class="space-y-6 pb-32">
   <header>
-    <%= link_to '← 講義登録', course_registrations_path, class: 'text-sm font-semibold text-slate-700 underline underline-offset-4' %>
+    <%= link_to '← 講義データ登録', admin_course_registrations_path, class: 'text-sm font-semibold text-slate-700 underline underline-offset-4' %>
     <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h1 class="text-3xl font-bold tracking-tight text-slate-900">取り込みの確認</h1>
-        <p class="mt-2 text-slate-600"><%= @upload.classification_label %></p>
+        <h2 class="text-base font-bold text-slate-900">取り込みの確認</h2>
+        <p class="mt-0.5 text-sm text-slate-600"><%= @upload.classification_label %></p>
         <p class="mt-1 text-sm text-slate-600"><%= @upload.source_filename %> / <%= @upload.rows.size %>行</p>
       </div>
-      <%= button_to '取り込みを破棄する', @upload, method: :delete, class: 'text-sm font-semibold text-red-800 underline underline-offset-4',
+      <%= button_to '取り込みを破棄する', [:admin, @upload], method: :delete, class: 'text-sm font-semibold text-red-800 underline underline-offset-4',
                     form: { data: { turbo_confirm: 'この取り込みを破棄します。よろしいですか?' } } %>
     </div>
     <p class="mt-3 text-sm font-bold text-red-700">必ず、PDFと見比べて内容を確認してください。違う値は直してから、右端の「確認済み」にチェックします（チェックした時点で保存されます）。</p>
@@ -27,7 +27,7 @@
 
   <%= render 'shared/toast' %>
 
-  <%= form_with url: update_rows_timetable_upload_path(@upload), method: :patch, id: 'rows-form',
+  <%= form_with url: update_rows_admin_timetable_upload_path(@upload), method: :patch, id: 'rows-form',
                 data: { controller: 'checks scroll-to-error',
                         action: 'focusin->add-row#select click->add-row#select' } do %>
     <%# 更新をまたいでも行き先を覚えておく(morphで作り直されないようにする) %>
@@ -57,16 +57,7 @@
           <tr class="align-top">
             <td class="p-1.5"><%= text_field_tag "#{key}[lecture_code]", row.lecture_code, class: field_class, 'aria-label': "#{row.name} 講義コード", data: { lecture_code: true } %></td>
             <td class="p-1.5"><%= text_field_tag "#{key}[course_number]", row.course_number, class: field_class, 'aria-label': "#{row.name} 科目番号" %></td>
-            <td class="p-1.5">
-              <%= text_field_tag "#{key}[name]", row.name, class: field_class, 'aria-label': "#{row.name} 科目名" %>
-              <% candidates = row.course_candidates.to_a %>
-              <% if candidates.any? %>
-                <div class="mt-1 flex flex-wrap items-center gap-1 text-xs <%= row.course_choice_resolved? ? 'text-slate-600' : 'font-bold text-red-700' %>">
-                  <span><%= row.course_choice_resolved? ? '既存の講義と被っています' : '既存の講義と被っています。選んでください' %></span>
-                  <%= select_tag "#{key}[course_choice]", course_choice_options(row, candidates), class: 'w-auto max-w-44 rounded border border-slate-300 bg-white px-1 py-0.5 text-xs font-normal text-slate-900', 'aria-label': "#{row.name} 既存の講義との関係" %>
-                </div>
-              <% end %>
-            </td>
+            <td class="p-1.5"><%= text_field_tag "#{key}[name]", row.name, class: field_class, 'aria-label': "#{row.name} 科目名" %></td>
             <td class="p-1.5"><%= number_field_tag "#{key}[credits]", row.credits, min: 0, max: 999, step: 1, class: field_class, 'aria-label': "#{row.name} 単位" %></td>
             <td class="p-1.5"><%= select_tag "#{key}[requirement_type]", choice_options(TimetableImport::Values::REQUIREMENT_TYPES, row.requirement_type), class: field_class, 'aria-label': "#{row.name} 必修選択" %></td>
             <td class="p-1.5"><%= select_tag "#{key}[grade_text]", choice_options(TimetableUploadsHelper::GRADE_CHOICES, row.grade_text), class: field_class, 'aria-label': "#{row.name} 年次" %></td>
@@ -108,12 +99,12 @@
     </table>
   <% end %>
 
-  <section aria-labelledby="commit-heading" class="rounded-xl border border-slate-200 bg-white p-5">
-    <h2 id="commit-heading" class="text-lg font-bold text-slate-900">保存の内容</h2>
+  <section aria-labelledby="commit-heading" class="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs">
+    <h2 id="commit-heading" class="text-base font-bold text-slate-900">保存の内容</h2>
     <% if @preview.nil? %>
       <p class="mt-2 text-slate-700">未確認の行が <%= @upload.unconfirmed_count %>行 あります。すべて確認済みにすると保存できます。</p>
     <% elsif @preview.ok? %>
-      <p class="mt-2 text-slate-700">講義の新規 <%= @preview.created_courses %>件 / 開講情報の新規 <%= @preview.created_offerings %>件・更新 <%= @preview.updated_offerings %>件・変更なし <%= @preview.unchanged_offerings %>件</p>
+      <p class="mt-2 text-slate-700">講義の新規 <%= @preview.created %>件・更新 <%= @preview.updated %>件・変更なし <%= @preview.unchanged %>件</p>
     <% else %>
       <p class="mt-2 font-semibold text-red-900">次の点を直してください。何も保存していません。</p>
       <ul class="mt-2 list-disc space-y-1 pl-5 text-red-900"><% @preview.errors.each do |message| %><li><%= message %></li><% end %></ul>
@@ -122,7 +113,7 @@
 </div>
 
 <%# 保存は別のformにして、下に固定したバーのボタンから form 属性で結び付ける %>
-<%= form_with url: commit_timetable_upload_path(@upload), id: 'commit-form' do %><% end %>
+<%= form_with url: commit_admin_timetable_upload_path(@upload), id: 'commit-form' do %><% end %>
 <div class="fixed inset-x-0 bottom-0 z-40 border-t border-slate-300 bg-white/95 shadow-[0_-2px_8px_rgba(0,0,0,0.08)] backdrop-blur">
   <div class="mx-auto flex w-full <%= content_width_class %> flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
     <p class="text-sm text-slate-800">
@@ -132,13 +123,13 @@
     <div class="flex flex-wrap items-center gap-3">
       <span class="text-xs text-slate-600" data-add-row-target="label">表のいちばん下に</span>
       <%= button_tag '＋ 科目を追加', type: 'submit', form: 'rows-form', name: 'operation', value: 'add_row',
-                     class: 'rounded-lg border border-slate-900 px-4 py-2 text-sm font-semibold text-slate-900 hover:bg-slate-50' %>
+                     class: 'cursor-pointer rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50' %>
       <%= button_tag '問題のない行をまとめて確認済みにする', type: 'submit', form: 'rows-form', name: 'operation', value: 'confirm_all',
-                     class: 'rounded-lg border border-slate-400 px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50' %>
+                     class: 'cursor-pointer rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50' %>
       <%# 無効のボタンはホバーを受け取れないので、外側の要素でツールチップを出す %>
       <span class="group relative inline-block">
         <%= button_tag '保存する', type: 'submit', form: 'commit-form', disabled: !savable, 'aria-describedby': (save_reason ? 'save-reason' : nil),
-                       class: "demo-button #{'pointer-events-none cursor-not-allowed opacity-50' unless savable}" %>
+                       class: "cursor-pointer rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700 #{'pointer-events-none cursor-not-allowed opacity-50' unless savable}" %>
         <% if save_reason %>
           <span role="tooltip" class="invisible absolute bottom-full right-0 z-50 mb-2 w-max max-w-xs rounded-lg bg-slate-900 px-3 py-2 text-xs text-white shadow-lg group-hover:visible"><%= save_reason %></span>
         <% end %>

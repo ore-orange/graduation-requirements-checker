@@ -9,7 +9,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
 
   setup do
     host! 'localhost'
-    sign_in_as(User.create!(email: 'course-registrar@example.test', password: 'a-test-password'))
+    sign_in_as(User.create!(email: 'course-registrar@example.test', password: 'a-test-password', admin: true))
   end
 
   # gsの出力と同じ形の座標付きXML。1科目ぶん。
@@ -33,7 +33,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     TimetableImport::PdfParser.stub(:extract_xml, xml) do
       # 画像化(gs)はテストでは動かさない。ページ画像を使うテストは自分で置く。
       TimetableImport::PageImages.stub(:render, ->(_pdf, _dir) { 0 }) do
-        post timetable_uploads_path, params: upload_params(pdf: upload, **params), env: ENV_LOCAL
+        post admin_timetable_uploads_path, params: upload_params(pdf: upload, **params), env: ENV_LOCAL
       end
     end
   ensure
@@ -64,7 +64,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
   def update_rows(upload, changes: {}, confirmed: [], operation: 'update', **extra)
     rows = changes.to_h { |row, values| [row.id, row.slice(*TimetableUploadRow::EDITABLE).merge(values)] }
     params = { rows: rows, confirmed: confirmed.to_h { |row| [row.id, '1'] }, operation: operation }
-    patch update_rows_timetable_upload_path(upload), params: params.merge(extra), env: ENV_LOCAL
+    patch update_rows_admin_timetable_upload_path(upload), params: params.merge(extra), env: ENV_LOCAL
   end
 
   def create_upload
@@ -83,19 +83,15 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     upload
   end
 
-  def registered_course
-    Course.create!(course_number: '工共100', name: '工学基礎演習', credits: 2)
-  end
-
   test 'tab is shown in the navigation and lists registered offerings' do
     import_rows([{ '学期' => '前期', '講義コード' => '1', '科目番号' => '工共100', '科目名' => '工学基礎演習',
                    '単位' => '2', '必修選択' => '必修', '受講年次' => '1', '曜日' => '金', '時限' => '2・3',
                    '開講区分' => '1Q', '要確認' => '' }])
 
-    get course_registrations_path, env: ENV_LOCAL
+    get admin_course_registrations_path, env: ENV_LOCAL
 
     assert_response :success
-    assert_select 'nav a[aria-current=page]', text: '講義登録'
+    assert_select 'nav a[aria-current=page]', text: '講義データ登録'
     assert_select 'td', text: '工学基礎演習'
     assert_select 'button', text: '講義を追加'
     assert_select 'dialog form input[type=file][accept="application/pdf"]'
@@ -104,14 +100,14 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
   end
 
   test 'upload parses the pdf into unconfirmed rows without touching courses' do
-    assert_no_difference ['Course.count', 'CourseOffering.count'] do
+    assert_no_difference 'Course.count' do
       assert_difference 'TimetableUpload.count', 1 do
         upload_pdf
       end
     end
 
     upload = TimetableUpload.last
-    assert_redirected_to timetable_upload_path(upload)
+    assert_redirected_to admin_timetable_upload_path(upload)
     assert_equal '前期', upload.semester
     row = upload.rows.first
     assert_equal ['工学基礎演習', '必修', '2・3', false], [row.name, row.requirement_type, row.period_text, row.confirmed]
@@ -122,14 +118,14 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     FileUtils.mkdir_p(upload.images_dir)
     File.binwrite(upload.images_dir.join('p1.png'), 'png')
 
-    get page_image_timetable_upload_path(upload, 1), env: ENV_LOCAL
+    get page_image_admin_timetable_upload_path(upload, 1), env: ENV_LOCAL
     assert_response :success
     assert_equal 'image/png', response.media_type
 
-    get page_image_timetable_upload_path(upload, 2), env: ENV_LOCAL
+    get page_image_admin_timetable_upload_path(upload, 2), env: ENV_LOCAL
     assert_response :not_found
 
-    get page_image_timetable_upload_path(upload, 'one'), env: ENV_LOCAL
+    get page_image_admin_timetable_upload_path(upload, 'one'), env: ENV_LOCAL
     assert_response :not_found
   end
 
@@ -138,10 +134,10 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     FileUtils.mkdir_p(upload.images_dir)
     [1, 2].each { |page| File.binwrite(upload.images_dir.join("p#{page}.png"), 'png') }
 
-    get timetable_upload_path(upload), env: ENV_LOCAL
+    get admin_timetable_upload_path(upload), env: ENV_LOCAL
     assert_select 'thead[data-controller=pdf-pane] tr#pdf-pane-row'
-    assert_select "img[src='#{page_image_timetable_upload_path(upload, 1)}']"
-    assert_select "img[src='#{page_image_timetable_upload_path(upload, 2)}']"
+    assert_select "img[src='#{page_image_admin_timetable_upload_path(upload, 1)}']"
+    assert_select "img[src='#{page_image_admin_timetable_upload_path(upload, 2)}']"
     assert_select 'button', text: '幅に合わせる'
     assert_select 'button[data-page="2"]', text: '2'
     # 更新のたびにペインが作り直されると、倍率や高さ、隠した状態が戻ってしまう
@@ -149,7 +145,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     assert_select 'tr#pdf-pane-hidden-row[data-turbo-permanent]'
 
     without_images = create_upload
-    get timetable_upload_path(without_images), env: ENV_LOCAL
+    get admin_timetable_upload_path(without_images), env: ENV_LOCAL
     assert_response :success
     assert_select 'tr#pdf-pane-row', 0
   end
@@ -167,7 +163,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     import_rows([offering_row(lecture_code: 'k001', name: '情報処理概論', course_number: '工共100'),
                  offering_row(lecture_code: 'k002', name: '線形代数', course_number: '工共200')])
 
-    get course_registrations_path(name: '情報'), env: ENV_LOCAL
+    get admin_course_registrations_path(name: '情報'), env: ENV_LOCAL
 
     assert_response :success
     assert_select 'td', text: '情報処理概論'
@@ -180,10 +176,10 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     end)
     import_rows([offering_row(lecture_code: 'zzz', name: '線形代数', course_number: '工共999')])
 
-    get course_registrations_path(name: '情報'), env: ENV_LOCAL
+    get admin_course_registrations_path(name: '情報'), env: ENV_LOCAL
     assert_select 'nav[aria-label=ページ送り] a[href*="name=%E6%83%85%E5%A0%B1"]'
 
-    get course_registrations_path(name: '情報', page: 2), env: ENV_LOCAL
+    get admin_course_registrations_path(name: '情報', page: 2), env: ENV_LOCAL
     assert_select 'tbody tr', 1
     assert_select 'p', text: /32件中/, count: 0
     assert_select 'td', text: '線形代数', count: 0
@@ -193,7 +189,8 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     import_rows([offering_row(lecture_code: 'k001', name: '情報処理概論', course_number: '工共100')])
     other = Faculty.create!(name: '別学部').departments.create!(name: '別学科')
 
-    get course_registrations_path(faculty_id: other.faculty_id, department_id: sample_department.id), env: ENV_LOCAL
+    get admin_course_registrations_path(faculty_id: other.faculty_id, department_id: sample_department.id),
+        env: ENV_LOCAL
 
     assert_select 'td', text: '情報処理概論', count: 0
     assert_select 'p', text: /条件に当たる講義がありません/
@@ -202,23 +199,57 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
   test '条件に当たる講義が無いときは、まだ1件も無いときと違う案内を出す' do
     import_rows([offering_row(lecture_code: 'k001', name: '線形代数', course_number: '工共100')])
 
-    get course_registrations_path(name: '当たらない'), env: ENV_LOCAL
+    get admin_course_registrations_path(name: '当たらない'), env: ENV_LOCAL
     assert_select 'p', text: /条件に当たる講義がありません/
 
-    get course_registrations_path, env: ENV_LOCAL
+    get admin_course_registrations_path, env: ENV_LOCAL
     assert_select 'p', text: /まだ保存された講義はありません/, count: 0
   end
 
   test 'まだ1件も保存されていないときは、その案内を出す' do
-    get course_registrations_path, env: ENV_LOCAL
+    get admin_course_registrations_path, env: ENV_LOCAL
 
     assert_select 'p', text: /まだ保存された講義はありません/
+  end
+
+  # 便覧の科目は年度も講義コードも持たない。これだけで一覧を出すと空の行が並ぶので、
+  # 「保存された講義」の有無は取り込んだ講義で判断する。
+  test '便覧の科目しか無いときは、保存された講義が無い案内を出す' do
+    Course.create!(curriculum_key: 'intro', course_number: 'T1234', name: '便覧の科目', credits: 2)
+
+    get admin_course_registrations_path, env: ENV_LOCAL
+
+    assert_select 'p', text: /まだ保存された講義はありません/
+    assert_select 'a', text: '条件を消す', count: 0
+  end
+
+  test '取り込んだ講義があれば、便覧の科目も一覧に出る' do
+    Course.create!(curriculum_key: 'intro', course_number: 'T1234', name: '便覧の科目', credits: 2)
+    import_rows([offering_row(lecture_code: 'k001', name: '情報処理概論', course_number: '工共100')])
+
+    get admin_course_registrations_path, env: ENV_LOCAL
+
+    assert_select 'td', text: '情報処理概論'
+    assert_select 'td', text: '便覧の科目'
+  end
+
+  test '便覧の科目の行は、年度・学期・学部学科が「—」で出る' do
+    Course.create!(curriculum_key: 'intro', course_number: 'T1234', name: '便覧の科目', credits: 2)
+    import_rows([offering_row(lecture_code: 'k001', name: '情報処理概論', course_number: '工共100')])
+
+    get admin_course_registrations_path, env: ENV_LOCAL
+
+    assert_select 'tbody tr' do |rows|
+      row = rows.find { |candidate| candidate.text.include?('便覧の科目') }
+      cells = row.css('td').map { |cell| cell.text.strip }
+      assert_equal %w[— — —], cells[0..2]
+    end
   end
 
   test '保存済みの講義には年度と学部・学科が出る' do
     import_rows([offering_row(lecture_code: 'k001', name: '情報処理概論', course_number: '工共100')])
 
-    get course_registrations_path, env: ENV_LOCAL
+    get admin_course_registrations_path, env: ENV_LOCAL
 
     assert_select 'td', text: '2026'
     assert_select 'td', text: "#{sample_department.faculty.name} #{sample_department.name}"
@@ -227,7 +258,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
   test '年度・学部・学科で絞り込むプルダウンが検索バーにある' do
     import_rows([offering_row(lecture_code: 'k001', name: '情報処理概論', course_number: '工共100')])
 
-    get course_registrations_path, env: ENV_LOCAL
+    get admin_course_registrations_path, env: ENV_LOCAL
 
     assert_select 'form[method=get] select[name=year]'
     assert_select 'form[method=get] select[name=faculty_id]'
@@ -249,7 +280,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     assert_no_difference 'TimetableUpload.count' do
       upload_pdf(year: 'あ')
     end
-    assert_redirected_to course_registrations_path
+    assert_redirected_to admin_course_registrations_path
     assert_match '年度', flash[:alert]
   end
 
@@ -282,7 +313,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     upload = create_upload
     row = upload.rows.first
 
-    get timetable_upload_path(upload), env: ENV_LOCAL
+    get admin_timetable_upload_path(upload), env: ENV_LOCAL
 
     %w[requirement_type grade_text weekday term_type].each do |field|
       assert_select "select[name='rows[#{row.id}][#{field}]']"
@@ -300,11 +331,11 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
   test 'cannot commit until every row is confirmed' do
     upload = create_upload
 
-    get timetable_upload_path(upload), env: ENV_LOCAL
+    get admin_timetable_upload_path(upload), env: ENV_LOCAL
     assert_select 'button[disabled]', text: '保存する'
 
-    assert_no_difference 'CourseOffering.count' do
-      post commit_timetable_upload_path(upload), env: ENV_LOCAL
+    assert_no_difference 'Course.count' do
+      post commit_admin_timetable_upload_path(upload), env: ENV_LOCAL
     end
     assert_match '未確認', flash[:alert]
     assert TimetableUpload.exists?(upload.id)
@@ -319,14 +350,15 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     assert_equal '月', row.weekday
     follow_redirect!
 
-    get timetable_upload_path(upload), env: ENV_LOCAL
+    get admin_timetable_upload_path(upload), env: ENV_LOCAL
     assert_select 'button:not([disabled])', text: '保存する'
 
-    assert_difference ['Course.count', 'CourseOffering.count'], 1 do
-      post commit_timetable_upload_path(upload), env: ENV_LOCAL
+    assert_difference 'Course.count', 1 do
+      post commit_admin_timetable_upload_path(upload), env: ENV_LOCAL
     end
-    assert_redirected_to course_registrations_path
-    assert_equal '月', CourseOffering.find_by!(lecture_code: '610000071').weekday
+    assert_redirected_to admin_course_registrations_path
+    assert_equal '保存しました。講義の新規1件・更新0件・変更なし0件。', flash[:notice]
+    assert_equal '月', Course.find_by!(lecture_code: '610000071').weekday
     assert_not TimetableUpload.exists?(upload.id)
   end
 
@@ -364,15 +396,15 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     assert_equal '3・4・5', row.reload.period_text
     assert_predicate row, :confirmed
 
-    post commit_timetable_upload_path(upload), env: ENV_LOCAL
-    assert_equal [3, 4, 5], CourseOffering.find_by!(lecture_code: '610000071').periods
+    post commit_admin_timetable_upload_path(upload), env: ENV_LOCAL
+    assert_equal [3, 4, 5], Course.find_by!(lecture_code: '610000071').periods
   end
 
   test 'updating says nothing: the row colours and the counter are the feedback' do
     upload = create_upload
     row = upload.rows.first
 
-    get timetable_upload_path(upload), env: ENV_LOCAL # 取り込み直後の知らせを流しておく
+    get admin_timetable_upload_path(upload), env: ENV_LOCAL # 取り込み直後の知らせを流しておく
     update_rows(upload, changes: { row => { 'weekday' => '月' } }, confirmed: [row])
     follow_redirect!
 
@@ -395,7 +427,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
 
     update_rows(upload, operation: 'confirm_all')
 
-    assert_redirected_to timetable_upload_path(upload)
+    assert_redirected_to admin_timetable_upload_path(upload)
     assert_equal 34, upload.rows.where(confirmed: true).count
     assert_not flagged.reload.confirmed
   end
@@ -403,7 +435,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
   test 'the confirmation screen lists every row at once, without pagination' do
     upload = create_large_upload
 
-    get timetable_upload_path(upload), env: ENV_LOCAL
+    get admin_timetable_upload_path(upload), env: ENV_LOCAL
     assert_select 'tbody[id^=row-]', 35
     assert_select 'input[value=科目35]', 1
     assert_select 'nav[aria-label=ページ送り]', 0
@@ -412,7 +444,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
   test 'the add target survives an update, so rows can be added one after another' do
     upload = create_upload
 
-    get timetable_upload_path(upload), env: ENV_LOCAL
+    get admin_timetable_upload_path(upload), env: ENV_LOCAL
 
     assert_select 'input[name=after_row_id][data-turbo-permanent]'
   end
@@ -421,7 +453,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     upload = create_upload
     row = upload.rows.first
 
-    get timetable_upload_path(upload), env: ENV_LOCAL
+    get admin_timetable_upload_path(upload), env: ENV_LOCAL
     assert_select "input[type=checkbox][name='confirmed[#{row.id}]'][data-action='change->checks#toggle']"
     assert_select 'button', text: '問題のない行をまとめて確認済みにする'
     assert_select 'button[form=rows-form][value=update]', 0
@@ -462,7 +494,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     update_rows(upload, operation: 'add_row', after_row_id: first.id)
     added = upload.rows.reload[1]
 
-    get timetable_upload_path(upload), env: ENV_LOCAL
+    get admin_timetable_upload_path(upload), env: ENV_LOCAL
     assert_select "tbody#row-#{added.id}", text: /手で追加した行/
     assert_select "button[name=destroy_row_id][value='#{added.id}'][data-turbo-confirm]"
 
@@ -501,11 +533,11 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     update_rows(upload, changes: { added => filled, parsed => {} }, confirmed: [added, parsed])
     assert_predicate added.reload, :confirmed
 
-    assert_difference ['Course.count', 'CourseOffering.count'], 2 do
-      post commit_timetable_upload_path(upload), env: ENV_LOCAL
+    assert_difference 'Course.count', 2 do
+      post commit_admin_timetable_upload_path(upload), env: ENV_LOCAL
     end
-    offering = CourseOffering.find_by!(lecture_code: '610000099')
-    assert_equal [[3, 4, 5], '木', '読み落とした科目'], [offering.periods, offering.weekday, offering.course.name]
+    course = Course.find_by!(lecture_code: '610000099')
+    assert_equal [[3, 4, 5], '木', '読み落とした科目'], [course.periods, course.weekday, course.name]
   end
 
   test 'a row id from another upload is not deleted' do
@@ -538,133 +570,11 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     end
     import_rows(rows)
 
-    get course_registrations_path, env: ENV_LOCAL
+    get admin_course_registrations_path, env: ENV_LOCAL
     assert_select 'nav[aria-label=ページ送り]', 1
     assert_select 'tbody tr', 30
-    get course_registrations_path(page: 2), env: ENV_LOCAL
+    get admin_course_registrations_path(page: 2), env: ENV_LOCAL
     assert_select 'tbody tr', 5
-  end
-
-  # 同じ名前・番号の講義が1件で単位も同じなら、既存の講義が既定で選ばれる
-  test 'a single matching course with the same credits is selected by default and shown compactly' do
-    course = registered_course
-    upload = create_upload
-    row = upload.rows.first
-
-    assert_equal course, row.course
-    get timetable_upload_path(upload), env: ENV_LOCAL
-    assert_select "select[name='rows[#{row.id}][course_choice]'] option[selected]", text: '既存の講義として扱う'
-    assert_select "select[name='rows[#{row.id}][course_choice]'] option", text: '別の講義として登録'
-    assert_select "select[name='rows[#{row.id}][course_choice]'] option", text: '選んでください', count: 0
-    assert_select "tbody#row-#{row.id} .text-red-700", 0
-
-    update_rows(upload, changes: { row => {} }, confirmed: [row])
-    assert_predicate row.reload, :confirmed
-
-    assert_no_difference 'Course.count' do
-      assert_difference 'CourseOffering.count', 1 do
-        post commit_timetable_upload_path(upload), env: ENV_LOCAL
-      end
-    end
-    assert_equal course, CourseOffering.find_by!(lecture_code: '610000071').course
-  end
-
-  test 'rows without an overlapping course show no choice at all' do
-    upload = create_upload
-    row = upload.rows.first
-
-    get timetable_upload_path(upload), env: ENV_LOCAL
-
-    assert_nil row.course
-    assert_select "select[name='rows[#{row.id}][course_choice]']", 0
-    assert_select 'p', text: /被っています/, count: 0
-    assert_select 'span', text: /被っています/, count: 0
-  end
-
-  test 'several matching courses leave the choice open and block confirming until chosen' do
-    first = registered_course
-    Course.create!(course_number: '工共100', name: '工学基礎演習', credits: 2)
-    upload = create_upload
-    row = upload.rows.first
-
-    assert_nil row.course
-    get timetable_upload_path(upload), env: ENV_LOCAL
-    assert_select "select[name='rows[#{row.id}][course_choice]'] option", text: '選んでください'
-    assert_select "tbody#row-#{row.id} .text-red-700", text: /選んでください/
-
-    update_rows(upload, changes: { row => {} }, confirmed: [row])
-    assert_not row.reload.confirmed
-    follow_redirect!
-    assert_select "tbody#row-#{row.id} td", text: /同じ講義として扱うか、別の講義として登録するか/
-
-    update_rows(upload, changes: { row => { 'course_choice' => first.id.to_s } }, confirmed: [row])
-    assert_predicate row.reload, :confirmed
-    assert_equal first, row.course
-  end
-
-  test 'a matching course with different credits is not selected by default' do
-    Course.create!(course_number: '工共100', name: '工学基礎演習', credits: 1)
-    upload = create_upload
-    row = upload.rows.first
-
-    assert_nil row.course
-    assert_not row.register_as_new
-    update_rows(upload, changes: { row => {} }, confirmed: [row])
-    assert_not row.reload.confirmed
-  end
-
-  test 'choosing the existing course and then changing the credits cannot be confirmed' do
-    registered_course
-    upload = create_upload
-    row = upload.rows.first
-
-    update_rows(upload, changes: { row => { 'credits' => '4' } }, confirmed: [row])
-
-    assert_not row.reload.confirmed
-    follow_redirect!
-    assert_select "tbody#row-#{row.id} td", text: /選んだ既存の講義の単位\(2\)と違います/
-  end
-
-  test 'choosing a new course registers a separate course even with the same name and number' do
-    registered_course
-    upload = create_upload
-    row = upload.rows.first
-
-    update_rows(upload, changes: { row => { 'course_choice' => 'new' } }, confirmed: [row])
-    assert_predicate row.reload, :confirmed
-    assert_nil row.course
-    assert_predicate row, :register_as_new
-
-    assert_difference 'Course.count', 1 do
-      post commit_timetable_upload_path(upload), env: ENV_LOCAL
-    end
-    assert_equal 2, Course.where(course_number: '工共100', name: '工学基礎演習').count
-  end
-
-  test 'editing the name or number drops the old choice and picks the default again' do
-    course = registered_course
-    other = Course.create!(course_number: '工共200', name: '別の講義', credits: 2)
-    upload = create_upload
-    row = upload.rows.first
-    assert_equal course, row.course
-
-    update_rows(upload, changes: { row => { 'course_number' => '工共200', 'name' => '別の講義' } })
-    assert_equal other, row.reload.course
-
-    update_rows(upload, changes: { row => { 'course_number' => '工共999' } })
-    assert_nil row.reload.course
-    assert_not row.register_as_new
-  end
-
-  test 'a choice that is not among the candidates is ignored and the default is kept' do
-    course = registered_course
-    other = Course.create!(course_number: '別', name: '別の講義', credits: 1)
-    upload = create_upload
-    row = upload.rows.first
-
-    update_rows(upload, changes: { row => { 'course_choice' => other.id.to_s } })
-
-    assert_equal course, row.reload.course
   end
 
   test 'a row that cannot be confirmed is shown in red with the reason' do
@@ -675,7 +585,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     update_rows(upload, changes: { broken => {} }, confirmed: [broken])
 
     assert_not broken.reload.confirmed
-    assert_redirected_to timetable_upload_path(upload)
+    assert_redirected_to admin_timetable_upload_path(upload)
     follow_redirect!
     assert_select '[role=alert]', text: /確認済みにできない行が1行あります/
     assert_select "tbody#row-#{broken.id}[data-error-row].bg-red-50"
@@ -695,7 +605,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     upload = create_large_upload
     row = upload.rows.first
 
-    get timetable_upload_path(upload), env: ENV_LOCAL
+    get admin_timetable_upload_path(upload), env: ENV_LOCAL
 
     assert_select 'form#rows-form[data-controller~=checks][data-controller~=scroll-to-error]'
     assert_select 'th input[type=checkbox][data-checks-target=all]', 1
@@ -706,13 +616,13 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
   test 'the disabled save button explains why with text and a tooltip' do
     upload = create_large_upload
 
-    get timetable_upload_path(upload), env: ENV_LOCAL
+    get admin_timetable_upload_path(upload), env: ENV_LOCAL
     assert_select '#save-reason', text: /あと35行を確認済みにすると保存できます/
     assert_select '[role=tooltip]', text: /あと35行を確認済みにすると保存できます/
     assert_select 'button[disabled][aria-describedby=save-reason]', text: '保存する'
 
     upload.rows.each { |row| row.update!(confirmed: true) }
-    get timetable_upload_path(upload), env: ENV_LOCAL
+    get admin_timetable_upload_path(upload), env: ENV_LOCAL
     assert_select '[role=tooltip]', 0
     assert_select 'button:not([disabled])', text: '保存する'
   end
@@ -720,49 +630,29 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
   test 'the confirmation screen uses the wide layout and the list keeps the standard width' do
     upload = create_large_upload
 
-    get timetable_upload_path(upload), env: ENV_LOCAL
+    get admin_timetable_upload_path(upload), env: ENV_LOCAL
     assert_select 'main.max-w-\\[110rem\\]'
     assert_select 'main.max-w-7xl', 0
 
-    get course_registrations_path, env: ENV_LOCAL
+    get admin_course_registrations_path, env: ENV_LOCAL
     assert_select 'main.max-w-7xl'
   end
 
   test 'opening a missing upload goes back to the list with a message' do
-    get timetable_upload_path(0), env: ENV_LOCAL
+    get admin_timetable_upload_path(0), env: ENV_LOCAL
 
-    assert_redirected_to course_registrations_path
+    assert_redirected_to admin_course_registrations_path
     assert_match '見つかりません', flash[:alert]
   end
 
   test 'discarding an upload removes it without touching courses' do
     upload = create_upload
 
-    assert_no_difference ['Course.count', 'CourseOffering.count'] do
+    assert_no_difference 'Course.count' do
       assert_difference 'TimetableUpload.count', -1 do
-        delete timetable_upload_path(upload), env: ENV_LOCAL
+        delete admin_timetable_upload_path(upload), env: ENV_LOCAL
       end
     end
-  end
-
-  test 'all screens require a login' do
-    upload = create_upload
-    sign_out
-
-    get course_registrations_path
-    assert_redirected_to new_session_path
-    get timetable_upload_path(upload)
-    assert_redirected_to new_session_path
-    assert_no_difference 'TimetableUpload.count' do
-      post timetable_uploads_path, params: { semester: '前期' }
-    end
-    assert_redirected_to new_session_path
-    patch update_rows_timetable_upload_path(upload)
-    assert_redirected_to new_session_path
-    post commit_timetable_upload_path(upload)
-    assert_redirected_to new_session_path
-    get page_image_timetable_upload_path(upload, 1)
-    assert_redirected_to new_session_path
   end
 end
 

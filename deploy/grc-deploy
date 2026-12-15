@@ -20,8 +20,9 @@ compose=(docker compose -f /opt/grc/compose.prod.yml --project-directory /opt/gr
 "${compose[@]}" pull
 # マイグレーションに失敗しても戻せるよう、直前にバックアップを取る。
 # grc-backup は動いている db コンテナで pg_dump するので、先に db を起動しておく。
+# 転送先VMが落ちていてもデプロイが止まらないよう、VM の外へは送らない(毎日の timer で送る)。
 "${compose[@]}" up -d --wait db
-/usr/local/bin/grc-backup
+/usr/local/bin/grc-backup --no-offsite
 "${compose[@]}" run --rm web ./bin/rails db:migrate
 "${compose[@]}" run --rm web ./bin/rails master:load
 "${compose[@]}" up -d --remove-orphans
