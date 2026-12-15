@@ -49,7 +49,7 @@ class GraduationAssessmentTest < ActiveSupport::TestCase
                          .map { |course| entry(course['key']) }
   end
 
-  # 統合後の courses では同じ科目が学期ごと・年度ごとに複数行になる。判定はcurriculum_keyで
+  # 統合後の courses では同じ科目が学期ごと・年度ごとに複数行になる。判定は科目番号から引いた便覧のキーで
   # 突き合わせるので、同じキーの記録が複数来ても二重に算入しない。
   test '同じ科目の記録が複数あっても、単位が一致すれば算入は1回' do
     @completed << entry('health')

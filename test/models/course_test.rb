@@ -78,7 +78,35 @@ class CourseTest < ActiveSupport::TestCase
     assert_equal({ %w[工共401 卒業研究Ⅰ] => [4] }, grades)
   end
 
+  test '番号ごとに、いちばん新しい年度の講義を返す。同じ年度なら先に登録した行' do
+    create_offering('知能326', year: 2024)
+    newest = create_offering('知能326', year: 2026)
+    create_offering('知能326', year: 2026)
+
+    assert_equal({ '知能326' => newest }, Course.offerings_by_number(%w[知能326 知能999]))
+  end
+
+  test '年度と学期を渡すと、その学期の講義を優先し、無ければ新しい年度の講義を返す' do
+    past = create_offering('知能326', year: 2024, semester: '後期')
+    newest = create_offering('知能326', year: 2026)
+
+    assert_equal past, Course.offerings_by_number(['知能326'], year: 2024, semester: '後期')['知能326']
+    assert_equal newest, Course.offerings_by_number(['知能326'], year: 2025, semester: '後期')['知能326']
+  end
+
+  test '講義コードの無い行と、番号の無い講義は返さない' do
+    Course.create!(course_number: '知能326', name: '機械学習', credits: 2)
+    create_offering(nil, year: 2026)
+
+    assert_empty Course.offerings_by_number(['知能326', nil])
+  end
+
   private
+
+  def create_offering(number, year:, semester: '前期')
+    Course.create!(course_number: number, name: '機械学習', credits: 2, year: year, semester: semester,
+                   lecture_code: "k#{Course.count}")
+  end
 
   # 授業時間配当表の開講1件
   def build_course(**overrides)
@@ -89,7 +117,7 @@ class CourseTest < ActiveSupport::TestCase
 
   # 便覧由来の科目。年度・学期・講義コードを持たない。
   def build_catalogue_course
-    Course.new(curriculum_key: 'intro', course_number: 'T1234', name: '情報処理概論', credits: 2)
+    Course.new(course_number: 'T1234', name: '情報処理概論', credits: 2)
   end
 end
 
