@@ -6,9 +6,11 @@ import { Controller } from "@hotwired/stimulus"
 //   removed … 「削除」を押したあと（「元に戻す」）
 // decided は、登録する科目が決まっているか。PDFの科目が講義登録された科目に見つからなければ、選ぶまで false。
 // added は「科目を足す」で足した行。はじめから選ぶ欄を出し、キャンセル・削除で行ごと消す（消すのは enrollment_form_controller.js）。
+// 成績表の確認画面（transcript_imports/_row）でも使う。成績表は学期をまたぐので、足す行では学期も選ぶ（termField）。
+// 学期を変えると、科目の候補（datalist）がその学期のものに替わる。
 export default class extends Controller {
   static targets = ["show", "edit", "removed", "name", "note", "credits", "field", "error",
-                    "changeButton", "restoreButton", "register", "courseId", "courseText"]
+                    "changeButton", "restoreButton", "register", "courseId", "courseText", "termField", "termLabel"]
   static values = { mode: { type: String, default: "show" }, decided: Boolean, credits: Number, added: Boolean }
 
   connect() {
@@ -24,6 +26,11 @@ export default class extends Controller {
   cancel() {
     if (this.addedValue && !this.decidedValue) return this.dispatch("discard")
 
+    // 学期を変えたが科目を選ばずにやめたときは、選んであった科目の学期にもどす
+    if (this.hasTermFieldTarget && this.termFieldTarget.value !== this.decidedTerm) {
+      this.termFieldTarget.value = this.decidedTerm
+      this.showTerm()
+    }
     this.switchTo("show")
     this.changeButtonTarget.focus()
   }
@@ -47,6 +54,20 @@ export default class extends Controller {
 
     const option = this.options().find((candidate) => candidate.value === this.fieldTarget.value)
     if (option) this.chooseText(option)
+  }
+
+  // 足す行で学期を選び直したとき。候補をその学期のものにして、科目を選び直してもらう
+  changeTerm() {
+    this.showTerm()
+    this.fieldTarget.value = ""
+    this.errorTarget.hidden = true
+    this.fieldTarget.focus()
+  }
+
+  showTerm() {
+    const option = this.termFieldTarget.selectedOptions[0]
+    this.fieldTarget.setAttribute("list", option.dataset.list)
+    if (this.hasTermLabelTarget) this.termLabelTarget.textContent = option.text
   }
 
   // Esc で「キャンセル」と同じにする
@@ -84,6 +105,7 @@ export default class extends Controller {
 
   decide(label, credits) {
     this.decidedValue = true
+    if (this.hasTermFieldTarget) this.decidedTerm = this.termFieldTarget.value
     this.creditsValue = Number(credits) || 0
     this.nameTarget.textContent = label
     this.creditsTarget.textContent = credits ? `${Number(credits)} 単位` : "未確認"
