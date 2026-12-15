@@ -33,5 +33,56 @@ class UserTest < ActiveSupport::TestCase
       @user.destroy!
     end
   end
+
+  test '新しく作った利用者は管理者ではない' do
+    user = User.create!(email: 'ordinary@example.test', password: 'a-test-password')
+
+    assert_not user.reload.admin?
+  end
+
+  test '管理者が2人いれば、片方を外せる' do
+    first = User.create!(email: 'first-admin@example.test', password: PASSWORD, admin: true)
+    User.create!(email: 'second-admin@example.test', password: PASSWORD, admin: true)
+
+    first.update_admin!(false)
+
+    assert_not first.reload.admin?
+  end
+
+  test '最後の管理者は外せない' do
+    admin = User.create!(email: 'only-admin@example.test', password: PASSWORD, admin: true)
+
+    error = assert_raises(ActiveRecord::RecordInvalid) { admin.update_admin!(false) }
+
+    assert_includes error.record.errors.full_messages, '最後の管理者は外せません。先にほかの人を管理者にしてください'
+    assert admin.reload.admin?
+  end
+
+  test '最後の管理者は、update_admin! を通さずに保存しても外せない' do
+    admin = User.create!(email: 'only-admin@example.test', password: PASSWORD, admin: true)
+
+    assert_not admin.update(admin: false)
+    assert admin.reload.admin?
+  end
+
+  test '管理者にする' do
+    @user.update_admin!(true)
+
+    assert @user.reload.admin?
+  end
+
+  test '最後の管理者は削除できない' do
+    admin = User.create!(email: 'only-admin@example.test', password: PASSWORD, admin: true)
+
+    assert_raises(ActiveRecord::RecordNotDestroyed) { admin.destroy_with_records! }
+    assert_not admin.destroy
+    assert User.exists?(admin.id)
+  end
+
+  test '学生情報のない利用者も削除できる' do
+    @user.destroy_with_records!
+
+    assert_not User.exists?(@user.id)
+  end
 end
 
