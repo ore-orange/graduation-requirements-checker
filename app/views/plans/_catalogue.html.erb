@@ -1,4 +1,4 @@
-<%# 便覧カタログ (#catalogue)。計画表の右に出すパネル。科目名・科目番号で検索して、どの区分の科目かを調べ、表示中の学期（@term）の予定として追加できる %>
+<%# 科目カタログ (#catalogue)。計画表の右に出すパネル。表示中の学期（@term）に開講される講義登録済みの講義を、科目名・科目番号で検索して、どの区分の科目かを調べ、その学期の予定として追加できる %>
 <%# せまい画面（幅1280未満）では、表と並べる場所がないので、画面の右側に重ねて出す %>
 <%# スマホではナビが2段になるので、ナビの上まで重ねる（z-40）。lg 以上ではナビ（z-30、高さ4rem）の下に出す %>
 <%# 広い画面（xl 以上）では表の右に並べ、表をスクロールしてもパネルが画面に残るようにする %>
@@ -7,12 +7,12 @@
               xl:sticky xl:z-auto xl:top-20 xl:right-auto xl:bottom-auto xl:w-96 xl:shrink-0 xl:max-h-[calc(100vh-6rem)] xl:rounded-2xl xl:border xl:border-slate-200/80 xl:shadow-xs">
   <div class="flex items-start justify-between gap-2">
     <div>
-      <h2 id="catalogue-heading" class="text-base font-bold text-slate-900">便覧から探す</h2>
-      <p class="text-xs text-slate-500 mt-0.5">科目名や科目番号から、どの区分の科目かを調べられます。</p>
+      <h2 id="catalogue-heading" class="text-base font-bold text-slate-900">科目を探す</h2>
+      <p class="text-xs text-slate-500 mt-0.5">講義登録された<%= @term[:semester] %>の講義を、科目名や科目番号から探し、どの区分の科目かを調べられます。</p>
     </div>
     <%= link_to '✕', plan_path(**@plan_page_params),
                 class: 'shrink-0 w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600',
-                aria: { label: '便覧を閉じる' } %>
+                aria: { label: '科目の検索を閉じる' } %>
   </div>
 
   <%= form_with url: plan_path, method: :get, class: 'mt-3 space-y-2' do |form| %>
@@ -53,7 +53,7 @@
   </div>
 
   <% if @offered_courses.empty? %>
-    <p class="mt-3 rounded-xl bg-slate-50 p-4 text-xs text-slate-600">講義がまだ登録されていません。登録されると、ここから探して追加できます。</p>
+    <p class="mt-3 rounded-xl bg-slate-50 p-4 text-xs text-slate-600"><%= @term[:semester] %>の講義がまだ登録されていません。登録されると、ここから探して追加できます。</p>
   <% elsif @catalogue.empty? %>
     <p class="mt-3 rounded-xl bg-slate-50 p-4 text-xs text-slate-600">条件に一致する科目が見つかりませんでした。検索語を変更してください。</p>
   <% else %>
@@ -61,14 +61,14 @@
     <ul class="mt-2 divide-y divide-slate-100 overflow-y-auto pr-1 min-h-0 flex-1">
       <% @catalogue.each do |course| %>
         <% unavailable = catalogue_availability(course, unavailable_numbers: @unavailable_numbers) %>
-        <li class="py-2.5" data-catalogue-key="<%= course.fetch('number') %>">
+        <li class="py-2.5" data-catalogue-key="<%= course.course_number %>">
           <div class="flex items-start justify-between gap-2">
-            <h3 class="min-w-0 text-sm font-semibold text-slate-900"><%= course.fetch('name') %></h3>
+            <h3 class="min-w-0 text-sm font-semibold text-slate-900"><%= course.name %></h3>
             <% if unavailable %>
               <span class="shrink-0 rounded-lg bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-500"><%= unavailable %></span>
             <% elsif @term_open %>
               <%= form_with url: plan_courses_path, class: 'shrink-0' do |form| %>
-                <%= form.hidden_field :course_key, value: course.fetch('number'), id: nil %>
+                <%= form.hidden_field :course_key, value: course.course_number, id: nil %>
                 <%= hidden_field_tag :term, term_param(@term), id: nil %>
                 <%= hidden_field_tag :view, 'all', id: nil if @overview %>
                 <%# 追加のあとも、パネルを開いたまま、検索語も残したままにする %>
@@ -76,27 +76,19 @@
                   <%= hidden_field_tag name, value, id: nil %>
                 <% end %>
                 <%= form.submit "#{term_label(@term)}に追加", class: 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer',
-                                                            aria: { label: "#{course.fetch('name')}を#{term_label(@term)}の予定に追加" } %>
+                                                            aria: { label: "#{course.name}を#{term_label(@term)}の予定に追加" } %>
               <% end %>
             <% end %>
           </div>
           <%# 「どの区分の科目か」を調べるためのパネルなので、区分は科目名のすぐ下の決まった場所に出す %>
           <div class="mt-1 flex flex-wrap items-center gap-1.5">
-            <span class="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700" data-catalogue-category><%= category_label(course.fetch('category')) %></span>
-            <% if course['required'] %>
-              <span class="rounded-md bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700">専門必修</span>
+            <span class="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700" data-catalogue-category><%= category_label(@categories_by_number.fetch(course.course_number)) %></span>
+            <% if course.requirement_type == '必修' %>
+              <span class="rounded-md bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700">必修</span>
             <% end %>
-            <% if course['number'].present? %>
-              <span class="font-mono text-[11px] text-slate-400"><%= course['number'] %></span>
-            <% end %>
-            <span class="text-[11px] text-slate-500"><%= credit_label(course['credits']) %></span>
+            <span class="font-mono text-[11px] text-slate-400"><%= course.course_number %></span>
+            <span class="text-[11px] text-slate-500"><%= credit_label(course.credits) %></span>
           </div>
-          <% if course['requires_approval'] %>
-            <p class="mt-1 text-xs text-amber-800">※指導教員の履修承認確認が必要です</p>
-          <% end %>
-          <% if course['review_reason'].present? %>
-            <p class="mt-1 text-xs text-amber-800">※要確認: <%= course['review_reason'] %></p>
-          <% end %>
         </li>
       <% end %>
     </ul>

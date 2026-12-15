@@ -101,6 +101,28 @@ class CourseTest < ActiveSupport::TestCase
     assert_empty Course.offerings_by_number(['知能326', nil])
   end
 
+  test '学期ごとに、科目番号ごとに1件、いちばん新しい年度の講義を返す' do
+    create_offering('知能326', year: 2024)
+    newest = create_offering('知能326', year: 2026)
+    late = create_offering('知能326', year: 2025, semester: '後期')
+    other = create_offering('他学901', year: 2026)
+    create_offering(nil, year: 2026)
+    Course.create!(course_number: '知能327', name: '機械学習', credits: 2)
+
+    assert_equal({ '前期' => [other, newest], '後期' => [late] }, Course.offerings_by_semester)
+  end
+
+  test '便覧に無い番号の講義だけを、専門科目（自由）として判定に渡す' do
+    courses_by_number = { '知能326' => { 'key' => 'machine_learning' } }
+
+    assert_equal({ key: 'machine_learning' },
+                 create_offering('知能326', year: 2026).assessment_identity(courses_by_number))
+    assert_equal({ key: 'free:他学901', category: 'free' },
+                 create_offering('他学901', year: 2026).assessment_identity(courses_by_number))
+    assert_equal({ key: nil }, create_offering(nil, year: 2026).assessment_identity(courses_by_number))
+    assert_equal({ key: nil }, Course.new(course_number: 'custom:free:x').assessment_identity(courses_by_number))
+  end
+
   private
 
   def create_offering(number, year:, semester: '前期')

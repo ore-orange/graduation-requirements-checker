@@ -11,15 +11,15 @@ class StudentCourse < ApplicationRecord
   validates :credits_earned, numericality: { greater_than_or_equal_to: 0, less_than: 1000 }, allow_nil: true
 
   # 卒業判定に渡す形。判定は便覧のキーで科目を見分けるので、科目番号で便覧を引いてキーに直す。
-  # 便覧に無い科目は key が nil になり、判定では要確認として扱われる。
+  # 便覧に無い講義登録の科目は専門科目（自由）として渡す（Course#assessment_identity）。
   def assessment_entry(courses_by_number = {})
     credits = case enrollment_status
               when 'completed' then credits_earned
               when 'registered', 'in_progress' then course.credits
               end
 
-    { key: courses_by_number.dig(course.course_number, 'key'), credits: credits, approved: approval_confirmed,
-      name: course.name }
+    course.assessment_identity(courses_by_number).merge(credits: credits, approved: approval_confirmed,
+                                                        name: course.name)
   end
 end
 

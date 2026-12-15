@@ -80,8 +80,8 @@
 
               <!-- この学期の科目。追加できる行は、カードの並びの最後に追加の枠を置く -->
               <%
-                catalogue_in_row = row_catalogue_courses(row, @curriculum.fetch('courses'))
-                selectable_in_row = row_selectable_courses(row, @offered_courses, @unavailable_numbers)
+                offered_in_row = row_offered_courses(row, @offered_courses, @categories_by_number)
+                selectable_in_row = row_selectable_courses(row, @offered_courses, @categories_by_number, @unavailable_numbers)
                 can_add = @term_open && selectable_in_row.any?
               %>
               <td class="p-2.5">
@@ -105,7 +105,7 @@
                   <div class="text-slate-300 py-2">—</div>
                 <% end %>
                 <% if @term_open %>
-                  <%= render 'plans/add_course_box', row: row, catalogue_in_row: catalogue_in_row, selectable_in_row: selectable_in_row %>
+                  <%= render 'plans/add_course_box', row: row, offered_in_row: offered_in_row, selectable_in_row: selectable_in_row %>
                 <% end %>
               </td>
             </tr>
