@@ -79,6 +79,11 @@ module TimetableImport
       assert_equal '曜日が不明、時限が不明', row({ '曜日' => '月/木', '時限' => '1/4' })['要確認']
     end
 
+    test 'accepts an empty requirement, as general education leaves it blank, but flags other text' do
+      assert_equal ['', ''], row({ '必修選択' => '' }).values_at('必修選択', '要確認')
+      assert_equal %w[選必 必修選択が不明], row({ '必修選択' => '選必' }).values_at('必修選択', '要確認')
+    end
+
     test 'needs no weekday or period for an intensive course' do
       assert_equal '', row({ '曜日' => '', '時限' => '', '開講区分' => '集中' })['要確認']
     end

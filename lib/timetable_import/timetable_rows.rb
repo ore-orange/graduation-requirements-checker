@@ -68,11 +68,15 @@ module TimetableImport
       reasons << '科目番号なし' if row['科目番号'].empty?
       reasons << '科目名なし' if row['科目名'].empty?
       reasons << '単位が整数でない' unless row['単位'].match?(/\A\d+\z/)
-      reasons << '必修選択が不明' unless Values::REQUIREMENT_TYPES.include?(row['必修選択'])
+      reasons << '必修選択が不明' unless requirement_known?(row['必修選択'])
       reasons << '受講年次が不明' unless row['受講年次'].match?(Values::DIGIT_LIST)
       reasons << '開講区分が不明' unless TERM_TYPES.include?(row['開講区分'])
       reasons
     end
+
+    # 必修選択は空でもよい。共通教育は学科によって必修・選択が変わるので、ほとんどの行が空で書かれている。
+    # 罫線のマスごとに読むので、空なのはマスが空のとき。空のまま保存する(Course も空を許す)。
+    def requirement_known?(text) = text.empty? || Values::REQUIREMENT_TYPES.include?(text)
 
     # 集中講義は曜日・時限が無くてよい。
     def schedule_reasons(row)
