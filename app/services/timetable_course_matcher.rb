@@ -7,7 +7,8 @@
 # 他コース向けの融合科目は、自コースの同名科目と区別するため selectable: false になっている。
 #
 # 決め方:
-#   1. その年度・学期の講義コードに一致する行があり、その科目が便覧の選べる科目なら決まり
+#   1. 授業時間配当表から入った講義（その年度・学期・講義コードの行）があり、その科目番号の科目が
+#      便覧の選べる科目なら決まり。講義の行は便覧の科目と別の行で、科目番号（知能326 など）でつながる
 #   2. だめなら、便覧の選べる科目から同じ名前のものを探す
 class TimetableCourseMatcher
   # status は :matched（1つに決まった）/ :ambiguous（候補が複数）/ :not_found（見つからない）
@@ -25,7 +26,8 @@ class TimetableCourseMatcher
     selectable = curriculum.fetch('courses').select { |course| course['selectable'] == true }
     @selectable_keys = selectable.to_set { |course| course.fetch('key') }
     @keys_by_name = keys_by(selectable) { |course| self.class.normalize(course.fetch('name')) }
-    @key_by_number = unique_key_by(selectable.select { |course| course['number'] }) { |course| course['number'] }
+    numbered = selectable.select { |course| course['number'] }
+    @key_by_number = unique_key_by(numbered) { |course| self.class.normalize(course['number']) }
     # 「番号 名前」が同じになる科目は見分けられないので、候補にしない
     @key_by_choice = unique_key_by(selectable) { |course| choice_label(course) }
     @year = year
@@ -43,7 +45,7 @@ class TimetableCourseMatcher
   def course_for_text(text)
     text = text.to_s.strip
     names = @keys_by_name.fetch(self.class.normalize(text), [])
-    key = @key_by_choice[text] || @key_by_number[text] || (names.first if names.one?)
+    key = @key_by_choice[text] || @key_by_number[self.class.normalize(text)] || (names.first if names.one?)
     Course.find_by(curriculum_key: key) if key
   end
 
@@ -80,9 +82,11 @@ class TimetableCourseMatcher
     end
   end
 
+  # 同じ名前の科目が別の科目番号であることもある（コンピュータシステム が 知能104 と 知能205 など）ので、名前より先に見る
   def by_lecture_code(code)
-    course = Course.find_by(year: @year, semester: @semester, lecture_code: code)
-    course if course && @selectable_keys.include?(course.curriculum_key)
+    offered = Course.find_by(year: @year, semester: @semester, lecture_code: code)
+    key = @key_by_number[self.class.normalize(offered.course_number)] if offered&.course_number.present?
+    Course.find_by(curriculum_key: key) if key
   end
 
   def by_name(name)

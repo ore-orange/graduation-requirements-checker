@@ -41,10 +41,13 @@ class EnrollmentImportsTest < ActionDispatch::IntegrationTest
     Result.new(year: year, semester: semester, lectures: lectures, total_credits: total)
   end
 
-  test '計画表から、読み取り画面へ移れる' do
-    get plan_path
+  test '計画表の見出しから、読み取り画面へ移れる。検索パネルを開いていても出す' do
+    link = "a[data-enrollment-import-link][href='#{new_enrollment_import_path}']"
+    [plan_path, plan_path(view: 'all'), plan_path(pane: 'catalogue')].each do |path|
+      get path
 
-    assert_select "a[data-enrollment-import-link][href='#{new_enrollment_import_path}']", text: '履修時間割表から読み取る'
+      assert_select "[data-term-credits] ~ * #{link}, div.shrink-0 #{link}", text: '履修時間割表から読み取る'
+    end
   end
 
   test '読み取り画面にPDFを選ぶ欄がある' do
@@ -111,7 +114,8 @@ class EnrollmentImportsTest < ActionDispatch::IntegrationTest
   end
 
   test '名前の違う科目に決まったときは、PDFの名前も出す' do
-    course_for('machine_learning').update!(year: 2026, semester: '後期', lecture_code: '617099999')
+    Course.create!(name: 'べつの名前', credits: 2, year: 2026, semester: '後期', lecture_code: '617099999',
+                   course_number: '知能326')
     lectures = [Lecture.new(lecture_code: '617099999', name: 'べつの名前', credits: 2)]
     upload(result: Result.new(year: 2026, semester: '後期', lectures: lectures, total_credits: 2))
 
