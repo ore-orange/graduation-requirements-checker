@@ -82,6 +82,7 @@ class TimetableCourseMatcher
     end
   end
 
+  # 同じ名前の科目が別の科目番号であることもある（コンピュータシステム が 知能104 と 知能205 など）ので、名前より先に見る
   def by_lecture_code(code)
     course = Course.find_by(year: @year, semester: @semester, lecture_code: code)
     course if course && @offerings.key?(course.course_number)
