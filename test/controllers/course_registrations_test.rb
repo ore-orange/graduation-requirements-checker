@@ -399,6 +399,19 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     assert_equal [3, 4, 5], Course.find_by!(lecture_code: '610000071').periods
   end
 
+  test 'a grade range typed as written in the pdf is saved as a list' do
+    upload = create_upload
+    row = upload.rows.first
+
+    update_rows(upload, changes: { row => { 'grade_text' => '1～4' } }, confirmed: [row])
+
+    assert_equal '1・2・3・4', row.reload.grade_text
+    assert_predicate row, :confirmed
+
+    post commit_timetable_upload_path(upload), env: ENV_LOCAL
+    assert_equal [1, 2, 3, 4], Course.find_by!(lecture_code: '610000071').grade_years
+  end
+
   test 'updating says nothing: the row colours and the counter are the feedback' do
     upload = create_upload
     row = upload.rows.first
