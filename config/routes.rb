@@ -26,21 +26,28 @@ Rails.application.routes.draw do
   # 大項目を開いたときだけ小項目を取りに来る（進捗ダッシュボードのドロップダウン）
   get 'dashboard/groups/:id', to: 'dashboard_groups#show', as: :dashboard_group
 
-  get 'requirements', to: 'requirements#show'
   get 'plan', to: 'plans#show'
   get 'profile', to: 'profiles#show'
 
   resources :plan_courses, only: %i[create destroy], path: 'plan/courses'
 
-  # 事務の方が手で作る卒業要件。区分(箱)を樹形図で足していく。
-  resources :requirement_sets, only: %i[index create show update destroy]
+  # 履修時間割表PDFを読み取り、履修中の科目として登録する。new が読み取り画面、create が確認画面、register が保存
+  resource :enrollment_import, only: %i[new create show], path: 'plan/enrollment_import' do
+    post :register
+  end
 
-  resources :course_registrations, only: :index
-  resources :timetable_uploads, only: %i[create show destroy] do
-    member do
-      post :commit
-      patch :update_rows
-      get 'page_image/:page', action: :page_image, as: :page_image
+  # 管理画面。users.admin が立っていない人には、どのURLも404を返す（Admin::BaseController）。
+  namespace :admin do
+    # 卒業要件。コース×入学年度ごとに、区分(箱)を樹形図で手作りする。
+    resources :requirement_sets, only: %i[index create show update destroy]
+    resources :users, only: %i[index destroy]
+    resources :course_registrations, only: :index
+    resources :timetable_uploads, only: %i[create show destroy] do
+      member do
+        post :commit
+        patch :update_rows
+        get 'page_image/:page', action: :page_image, as: :page_image
+      end
     end
   end
 end

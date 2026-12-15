@@ -3,16 +3,24 @@
 require 'test_helper'
 
 class GoogleIdentityTest < ActiveSupport::TestCase
-  test '確認済みの学内アドレスだけを通す' do
-    assert identity(email: 'student@ie.u-ryukyu.ac.jp').allowed_domain?
-    assert_not identity(email: 'someone@gmail.com').allowed_domain?
-    assert_not identity(email: 'student@ie.u-ryukyu.ac.jp', email_verified: false).allowed_domain?
+  test '確認済みの学内アドレスとGmailのアドレスだけを通す' do
+    with_allowed_domains(nil) do
+      assert identity(email: 'student@ie.u-ryukyu.ac.jp').allowed_domain?
+      assert identity(email: 'someone@gmail.com').allowed_domain?
+      assert_not identity(email: 'someone@u-ryukyu.ac.jp').allowed_domain?
+      assert_not identity(email: 'someone@googlemail.com').allowed_domain?
+      assert_not identity(email: 'someone@example.com').allowed_domain?
+      assert_not identity(email: 'student@ie.u-ryukyu.ac.jp', email_verified: false).allowed_domain?
+      assert_not identity(email: 'someone@gmail.com', email_verified: false).allowed_domain?
+    end
   end
 
   # 似せたドメインを部分一致で通さないことの確認。
   test 'ドメインの末尾が一致するだけでは通さない' do
     assert_not identity(email: 'student@evil-ie.u-ryukyu.ac.jp').allowed_domain?
     assert_not identity(email: 'student@ie.u-ryukyu.ac.jp.example.com').allowed_domain?
+    assert_not identity(email: 'someone@evil-gmail.com').allowed_domain?
+    assert_not identity(email: 'someone@gmail.com.example.com').allowed_domain?
   end
 
   test '大文字や前後の空白があっても同じものとして扱う' do

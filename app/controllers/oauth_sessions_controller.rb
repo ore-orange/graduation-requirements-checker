@@ -1,7 +1,9 @@
 # frozen_string_literal: true
 
-# Googleアカウントでのログイン。
+# Googleアカウントでのログイン。管理者権限を付け外しする前の本人確認もここに戻ってくる（AdminRoleChange）。
 class OauthSessionsController < ApplicationController
+  include AdminRoleChange
+
   allow_unauthenticated_access
 
   # OmniAuthのミドルウェアがPOSTを先に受け取ってGoogleへ飛ばすため、通常ここには来ない。
@@ -12,6 +14,8 @@ class OauthSessionsController < ApplicationController
 
   def create
     identity = GoogleIdentity.from(auth)
+    # 本人確認のときは新しいセッションを作らない。別のアカウントでログインし直させないため。
+    return change_admin_role(identity) if admin_role_change_requested?
     return redirect_to new_session_path, alert: denied_message unless identity.allowed_domain?
 
     user = User.from_google!(uid: identity.uid, email: identity.email)
@@ -20,6 +24,8 @@ class OauthSessionsController < ApplicationController
   end
 
   def failure
+    return admin_role_change_failed if admin_role_change_requested?
+
     redirect_to new_session_path, alert: 'Googleでのログインに失敗しました。'
   end
 

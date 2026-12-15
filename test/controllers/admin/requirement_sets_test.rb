@@ -2,20 +2,20 @@
 
 require 'test_helper'
 
-# 「卒業要件の作成」タブ。卒業要件を作り、区分を足して名前と単位数を入れ、消す。
+# 管理画面の「卒業要件」タブ。卒業要件を作り、区分を足して名前と単位数を入れ、消す。
 class RequirementSetsTest < ActionDispatch::IntegrationTest
   setup do
     host! 'localhost'
-    sign_in_as(User.create!(email: 'requirement-author@example.test', password: 'a-test-password'))
+    sign_in_as(User.create!(email: 'requirement-author@example.test', password: 'a-test-password', admin: true))
     department = Faculty.create!(name: '工学部').departments.create!(name: '工学科')
     @program = department.programs.create!(name: '知能情報コース')
   end
 
   test 'コースと入学年度を選んで卒業要件を作ると、その画面に移る' do
-    post requirement_sets_path, params: { requirement_set: { program_id: @program.id, admission_year: 2025 } }
+    post admin_requirement_sets_path, params: { requirement_set: { program_id: @program.id, admission_year: 2025 } }
 
     set = RequirementSet.sole
-    assert_redirected_to set
+    assert_redirected_to admin_requirement_set_path(set)
     follow_redirect!
     assert_select 'h1', text: '工学部 工学科 知能情報コース 2025年度入学の卒業要件'
   end
@@ -23,9 +23,9 @@ class RequirementSetsTest < ActionDispatch::IntegrationTest
   test '同じコースと入学年度の卒業要件はもう一度作れない' do
     RequirementSet.create!(program: @program, admission_year: 2025)
 
-    post requirement_sets_path, params: { requirement_set: { program_id: @program.id, admission_year: 2025 } }
+    post admin_requirement_sets_path, params: { requirement_set: { program_id: @program.id, admission_year: 2025 } }
 
-    assert_redirected_to requirement_sets_path
+    assert_redirected_to admin_requirement_sets_path
     assert_equal 1, RequirementSet.count
     follow_redirect!
     assert_select '[role=alert]'
@@ -34,7 +34,7 @@ class RequirementSetsTest < ActionDispatch::IntegrationTest
   test '一覧に作った卒業要件が出る' do
     RequirementSet.create!(program: @program, admission_year: 2026, required_credits: 124)
 
-    get requirement_sets_path
+    get admin_requirement_sets_path
 
     assert_response :success
     assert_select 'li', text: /2026年度入学.*卒業に必要な単位 124単位/m
@@ -44,7 +44,7 @@ class RequirementSetsTest < ActionDispatch::IntegrationTest
   # nodes は { 保存済みの区分 => { name:, required_credits: } }、
   # added は画面で足した { "new-…" => { name:, required_credits:, parent: } }、destroyed は画面で消した保存済みの区分。
   def save(set, nodes: {}, added: {}, destroyed: [], total: set.required_credits)
-    patch requirement_set_path(set),
+    patch admin_requirement_set_path(set),
           params: { requirement_set: { required_credits: total },
                     nodes: nodes.to_h { |node, edits| [node.id.to_s, edits] }.merge(added),
                     destroy_ids: destroyed.map(&:id) }
@@ -57,7 +57,7 @@ class RequirementSetsTest < ActionDispatch::IntegrationTest
   test '画面は、読み込み直してもスクロール位置を保つ' do
     set = RequirementSet.create!(program: @program, admission_year: 2025)
 
-    get requirement_set_path(set)
+    get admin_requirement_set_path(set)
 
     assert_select 'meta[name=turbo-refresh-method][content=morph]', visible: false
     assert_select 'meta[name=turbo-refresh-scroll][content=preserve]', visible: false
@@ -70,12 +70,12 @@ class RequirementSetsTest < ActionDispatch::IntegrationTest
                        'new-b' => { name: '第一外国語', required_credits: 8, parent: 'new-a' },
                        'new-c' => { name: '専門教育科目', required_credits: 90, parent: '' } })
 
-    assert_redirected_to requirement_set_path(set)
+    assert_redirected_to admin_requirement_set_path(set)
     common, english, special = %w[共通教育科目 第一外国語 専門教育科目].map { |name| set.nodes.find_by!(name: name) }
     assert_equal [nil, common.id, nil], [common.parent_id, english.parent_id, special.parent_id]
     assert_equal 8, english.required_credits
 
-    get requirement_set_path(set)
+    get admin_requirement_set_path(set)
     assert_equal %w[共通教育科目 第一外国語 専門教育科目], css_select('ul.requirement-tree input[aria-label=区分の名前]').pluck('value')
     assert_select "ul.requirement-tree > li#requirement_node_#{common.id} > ul > li#requirement_node_#{english.id}"
   end
@@ -93,7 +93,7 @@ class RequirementSetsTest < ActionDispatch::IntegrationTest
     set = RequirementSet.create!(program: @program, admission_year: 2025)
     set.nodes.create!(name: '共通教育科目')
 
-    get requirement_set_path(set)
+    get admin_requirement_set_path(set)
 
     assert_select 'form[data-controller=requirement-tree][data-turbo-confirm]'
     assert_select 'ul.requirement-tree button[type=submit]', count: 0
@@ -108,7 +108,7 @@ class RequirementSetsTest < ActionDispatch::IntegrationTest
     save(set, total: 124, nodes: { common => { name: '共通教育科目', required_credits: '' },
                                    english => { name: '第一外国語', required_credits: 8 } })
 
-    assert_redirected_to requirement_set_path(set)
+    assert_redirected_to admin_requirement_set_path(set)
     assert_equal 124, set.reload.required_credits
     assert_nil common.reload.required_credits
     assert_equal ['第一外国語', 8], [english.reload.name, english.required_credits]
@@ -171,11 +171,11 @@ class RequirementSetsTest < ActionDispatch::IntegrationTest
     set = RequirementSet.create!(program: @program, admission_year: 2025)
     set.nodes.create!(name: '共通教育科目')
 
-    patch requirement_set_path(set), params: { requirement_set: { required_credits: 124 } }
+    patch admin_requirement_set_path(set), params: { requirement_set: { required_credits: 124 } }
     assert_equal 124, set.reload.required_credits
 
-    delete requirement_set_path(set)
-    assert_redirected_to requirement_sets_path
+    delete admin_requirement_set_path(set)
+    assert_redirected_to admin_requirement_sets_path
     assert_equal 0, RequirementSet.count
     assert_equal 0, RequirementNode.count
   end

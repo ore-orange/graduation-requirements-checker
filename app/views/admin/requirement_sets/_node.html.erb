@@ -35,7 +35,7 @@
 
   <ul>
     <% set.children_of(node).each do |child| %>
-      <%= render 'requirement_sets/node', set: set, node: child %>
+      <%= render 'admin/requirement_sets/node', set: set, node: child %>
     <% end %>
   </ul>
 </li>

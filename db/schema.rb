@@ -197,6 +197,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_15_000000) do
     t.datetime "updated_at", null: false
     t.string "password_digest"
     t.string "google_uid"
+    t.boolean "admin", default: false, null: false
     t.index "lower((email)::text)", name: "index_users_on_lower_email", unique: true
     t.index ["google_uid"], name: "index_users_on_google_uid", unique: true
   end
