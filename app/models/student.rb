@@ -34,6 +34,13 @@ class Student < ApplicationRecord
     raise SetupIncomplete, "#{admission_year}年度のカリキュラムが登録されていません。"
   end
 
+  # 今の学年。年度は4月始まり。留年している人が分かるよう、5年目以降も上限を設けずに数える。
+  # 進捗ダッシュボードの学年（StudentWorkspace#current_grade）は1〜4年に寄せるので、こちらとは一致しないことがある。
+  def grade(date = Date.current)
+    academic_year = date.month >= 4 ? date.year : date.year - 1
+    [academic_year - admission_year + 1, 1].max
+  end
+
   private
 
   # カリキュラムを用意していないコースは、まだ年度を絞れないので素通しする。

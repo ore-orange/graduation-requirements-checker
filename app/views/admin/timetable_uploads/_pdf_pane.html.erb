@@ -24,7 +24,7 @@
     <div class="overflow-auto border-t border-slate-300 bg-slate-500" style="height:300px;resize:vertical"
          data-pdf-pane-target="scroll">
       <% upload.page_count.times do |index| %>
-        <%= image_tag page_image_timetable_upload_path(upload, index + 1), alt: "PDF #{index + 1}ページ目",
+        <%= image_tag page_image_admin_timetable_upload_path(upload, index + 1), alt: "PDF #{index + 1}ページ目",
                       class: 'block max-w-none', style: 'margin:0 auto 10px', data: { pdf_pane_target: 'page' } %>
       <% end %>
     </div>

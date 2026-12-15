@@ -6,6 +6,8 @@ require 'application_system_test_case'
 class RequirementTreeTest < ApplicationSystemTestCase
   setup do
     SampleStudent.load!
+    # 卒業要件を作れるのは管理者だけ
+    SampleStudent.student.user.update!(admin: true)
     visit new_session_path
     fill_in 'メールアドレス', with: SampleStudent::EMAIL
     fill_in 'パスワード', with: SampleStudent::PASSWORD
@@ -18,7 +20,7 @@ class RequirementTreeTest < ApplicationSystemTestCase
   end
 
   test '足す・消すは保存するまでDBに入らず、保存の確認に答えるとまとめて保存する' do
-    visit requirement_set_path(@set)
+    visit admin_requirement_set_path(@set)
 
     click_on '＋区分を足す'
     find_all('input[aria-label=区分の名前]').last.fill_in(with: '専門教育科目')
@@ -36,7 +38,7 @@ class RequirementTreeTest < ApplicationSystemTestCase
   end
 
   test '足した区分の下にも区分を足して、まとめて保存できる' do
-    visit requirement_set_path(@set)
+    visit admin_requirement_set_path(@set)
 
     click_on '＋区分を足す'
     added = find_all('ul.requirement-tree > li').last

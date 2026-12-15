@@ -63,8 +63,20 @@ class OauthSessionsTest < ActionDispatch::IntegrationTest
     assert_equal UID, user.reload.google_uid
   end
 
-  test '学外のGoogleアカウントではログインできない' do
+  # 学生と管理者を別のアカウントで試せるよう、Gmailのアカウントは通す（Issue #158）。
+  test 'Gmailのアカウントでもログインできる' do
     mock_google(email: 'someone@gmail.com')
+
+    assert_difference ['User.count', 'Session.count'], 1 do
+      sign_in_with_google
+    end
+
+    assert_redirected_to root_url
+    assert_equal 'someone@gmail.com', User.last.email
+  end
+
+  test '学内とGmail以外のGoogleアカウントではログインできない' do
+    mock_google(email: 'someone@example.com')
 
     assert_no_difference ['User.count', 'Session.count'] do
       sign_in_with_google
