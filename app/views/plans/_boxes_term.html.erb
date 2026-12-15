@@ -59,6 +59,7 @@
                   <span class="text-[11px] font-semibold text-slate-600">
                     <% if result.required %>領域要件: <strong><%= result.required %></strong>単位以上<% end %>
                     （見込み算入: <%= credit_label(result.credits) %> / <%= box_status_text(result) %>）
+                    <%= box_uncounted_note(result, tag_name: :span) %>
                   </span>
                 </div>
               </td>
@@ -69,6 +70,7 @@
               <th class="py-3.5 pr-3.5 border-r border-slate-200 <%= box_indent(depth - 1) %>">
                 <div class="font-bold text-slate-800 text-sm leading-snug"><%= node.name %></div>
                 <%= render 'plans/credit_badge', **box_badge(result) %>
+                <%= box_uncounted_note(result) %>
               </th>
               <td class="p-3.5 text-[11px] text-slate-500 leading-relaxed">
                 下の<%= children.size %>区分の単位も合わせて判定します。
@@ -81,6 +83,7 @@
               <th class="py-3.5 pr-3.5 border-r border-slate-200 bg-slate-50/30 <%= box_indent([depth - 1, 0].max) %>">
                 <div class="font-bold text-slate-800 text-sm leading-snug"><%= node.name %></div>
                 <%= render 'plans/credit_badge', **box_badge(result) %>
+                <%= box_uncounted_note(result) %>
               </th>
               <td class="p-2.5">
                 <% if cell_plans.any? || @term_open %>

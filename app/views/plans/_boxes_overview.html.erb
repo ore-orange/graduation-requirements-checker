@@ -42,6 +42,7 @@
                 <% if result.required %>
                   <span class="ml-2 font-semibold normal-case tracking-normal text-[11px] text-slate-600">領域要件: <%= result.required %>単位以上</span>
                 <% end %>
+                <span class="ml-2 normal-case tracking-normal"><%= box_uncounted_note(result, tag_name: :span) %></span>
               </td>
             </tr>
           <% elsif children.any? %>
@@ -49,6 +50,7 @@
               <th class="py-3 pr-3 border-r border-slate-200 <%= box_indent(depth - 1) %>">
                 <div class="font-bold text-slate-800 text-sm leading-snug"><%= node.name %></div>
                 <%= render 'plans/credit_badge', **box_badge(result) %>
+                <%= box_uncounted_note(result) %>
               </th>
               <td colspan="<%= @terms.size %>" class="p-3 text-[11px] text-slate-500 leading-relaxed">
                 下の<%= children.size %>区分の単位も合わせて判定します。
@@ -59,6 +61,7 @@
               <th class="py-3 pr-3 border-r border-slate-200 bg-slate-50/30 <%= box_indent([depth - 1, 0].max) %>">
                 <div class="font-bold text-slate-800 text-sm leading-snug"><%= node.name %></div>
                 <%= render 'plans/credit_badge', **box_badge(result) %>
+                <%= box_uncounted_note(result) %>
               </th>
               <% @terms.each do |term| %>
                 <td class="p-1.5 border-r border-slate-100 last:border-r-0 <%= current_column if term == @current_term %>">

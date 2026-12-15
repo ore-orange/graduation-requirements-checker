@@ -31,5 +31,13 @@ module BoxPlansHelper
 
     summary.merge(planned_pct: (planned.to_f / result.required * 100).round.clamp(0, 100))
   end
+
+  # 上限を超えて、卒業単位に数えられなかった単位の注意。講義を入れることは止めない(実際の履修登録は止められないため)。
+  def box_uncounted_note(result, tag_name: :p)
+    return unless result.uncounted.positive?
+
+    content_tag(tag_name, "#{credit_number(result.uncounted)}単位は卒業単位に算入されません",
+                class: 'mt-1 text-[11px] font-semibold text-amber-700', data: { box_uncounted: true })
+  end
 end
 

@@ -23,6 +23,7 @@
               data-box-detail="<%= node.id %>" data-status="<%= contribution ? 'contribution' : detail[:status] %>">
             <p class="col-start-1 row-start-1 min-w-0 text-sm font-semibold text-slate-800 sm:col-start-1 sm:row-start-1 <%= %w[pl-0 pl-4 pl-8 pl-12 pl-16][[depth, 4].min] %>">
               <%= node.name %>
+              <%= box_uncounted_note(result, tag_name: :span) %>
             </p>
 
             <% if result.required %>

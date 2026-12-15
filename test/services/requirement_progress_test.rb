@@ -56,5 +56,25 @@ class RequirementProgressTest < ActiveSupport::TestCase
     assert_nil result.required
     assert_predicate result, :satisfied?
   end
+
+  test '上限のある区分は上限までしか数えず、親にも上限までを足す。超えた分は算入されない単位として返す' do
+    natural = @set.nodes.create!(name: '自然系', parent: @common, max_credits: 2)
+    set = RequirementSet.find(@set.id)
+    progress = RequirementProgress.new(set, { natural.id => 6, @skills.id => 6 })
+
+    result = progress.for(natural)
+    assert_equal [2, 4], [result.credits, result.uncounted]
+    assert_equal [8, 0], [progress.for(@common).credits, progress.for(@common).uncounted]
+  end
+
+  test '上限0の区分に入れた講義は、卒業単位に数えない。足りないとも言わない' do
+    excluded = @set.nodes.create!(name: '情報科学演習', max_credits: 0)
+    set = RequirementSet.find(@set.id)
+    progress = RequirementProgress.new(set, { excluded.id => 2 })
+
+    assert_equal [0, 2], [progress.for(excluded).credits, progress.for(excluded).uncounted]
+    assert_predicate progress.for(excluded), :satisfied?
+    assert_equal 0, progress.overall.credits
+  end
 end
 

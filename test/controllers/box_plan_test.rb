@@ -129,5 +129,19 @@ class BoxPlanTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select '[role=status]', text: /準備中/
   end
+
+  test '上限を超えて講義を入れても止めず、算入されない単位を注意として出す' do
+    @second.update!(max_credits: 2)
+    swahili = Course.create!(name: 'スワヒリ語入門', course_number: 'GF301', credits: 2)
+
+    add(@german, @second)
+    add(swahili, @second)
+
+    assert_equal 2, @student.planned_courses.where(requirement_node: @second).count
+    get plan_path(term: '1-後期')
+    assert_select "[data-box-row='#{@second.id}'] [data-box-uncounted]", text: '2単位は卒業単位に算入されません'
+    get root_path
+    assert_select "[data-box-detail='#{@second.id}'] [data-box-uncounted]", text: '2単位は卒業単位に算入されません'
+  end
 end
 
