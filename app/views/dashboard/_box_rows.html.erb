@@ -1,0 +1,50 @@
+<%# 区分のカードを開いたときの内訳。dashboard_groups/show と同じ見た目で、下の区分を上から順に並べる %>
+<% columns = 'sm:grid-cols-[minmax(0,1fr)_minmax(6rem,12rem)_auto_auto]' %>
+<% rows = @requirement_set.outline(root) %>
+<div class="overflow-hidden rounded-xl border border-slate-200">
+  <% if rows.empty? %>
+    <p class="bg-white px-4 py-3 text-xs text-slate-500">下の区分はありません。</p>
+  <% else %>
+    <div class="bg-white sm:grid <%= columns %>">
+      <p class="hidden gap-x-4 px-4 py-2 text-xs text-slate-500 sm:col-span-4 sm:grid sm:grid-cols-subgrid">
+        <span>項目</span>
+        <span>状況</span>
+        <span class="text-right">単位 / 必要単位</span>
+        <span class="text-right">判定</span>
+      </p>
+
+      <ul class="sm:col-span-4 sm:grid sm:grid-cols-subgrid">
+        <% rows.each do |node, depth| %>
+          <% result = @progress.for(node) %>
+          <% detail = box_summary(result) %>
+          <%# 必要な単位数を持たず、下の区分も足りている区分は、単位だけ添える %>
+          <% contribution = result.required.nil? && result.satisfied? %>
+          <li class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 border-t border-slate-100 px-4 py-3 sm:col-span-4 sm:grid-cols-subgrid sm:gap-y-0.5"
+              data-box-detail="<%= node.id %>" data-status="<%= contribution ? 'contribution' : detail[:status] %>">
+            <p class="col-start-1 row-start-1 min-w-0 text-sm font-semibold text-slate-800 sm:col-start-1 sm:row-start-1 <%= %w[pl-0 pl-4 pl-8 pl-12 pl-16][[depth, 4].min] %>">
+              <%= node.name %>
+              <%= box_uncounted_note(result, tag_name: :span) %>
+            </p>
+
+            <% if result.required %>
+              <div class="col-start-1 row-start-3 min-w-0 sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:self-center">
+                <%= render 'dashboard/bar', summary: detail, size: 'h-2.5' %>
+              </div>
+            <% end %>
+
+            <p class="col-start-2 row-start-3 justify-self-end text-sm tabular-nums sm:col-start-3 sm:row-span-2 sm:row-start-1 sm:self-center">
+              <span class="font-semibold text-sky-600"><%= credit_number(result.credits) %></span><%
+              %><span class="text-slate-500"><%= result.required ? " / #{result.required}" : ' 単位' %></span>
+            </p>
+
+            <span class="col-start-2 row-start-1 flex flex-wrap justify-end gap-1.5 justify-self-end sm:col-start-4 sm:row-span-2 sm:row-start-1 sm:self-center">
+              <% unless contribution %>
+                <span class="demo-status <%= assessment_status_class(detail[:status]) %>"><%= assessment_status_label(detail[:status]) %></span>
+              <% end %>
+            </span>
+          </li>
+        <% end %>
+      </ul>
+    </div>
+  <% end %>
+</div>

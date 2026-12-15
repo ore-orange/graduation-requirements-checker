@@ -1,0 +1,35 @@
+<%# 区分に、この学期の講義を入れる。講義は「講義登録」で取り込んだ講義から選ぶ %>
+<%# plans/add_course_box と同じ見た目 %>
+<div class="mt-2 p-2.5 rounded-xl border border-indigo-200 bg-white shadow-xs space-y-2 max-w-md" data-box-add-form="<%= node.id %>">
+  <div class="flex items-center justify-between border-b border-slate-100 pb-1.5">
+    <span class="text-[10px] font-bold text-slate-600">講義から選択</span>
+    <%= link_to '✕', plan_path(term: term_param(@term), anchor: dom_id(node, :plan)), aria: { label: '追加を閉じる' },
+                                                                                   class: 'text-slate-400 hover:text-slate-600 text-xs' %>
+  </div>
+  <% if @addable_courses.empty? %>
+    <p class="py-2 text-[11px] text-slate-400">選べる講義がありません。「講義登録」で講義を取り込んでください。</p>
+  <% else %>
+    <%= form_with url: plan_courses_path, class: 'space-y-2', data: { controller: 'course-filter' } do |f| %>
+      <%= hidden_field_tag :term, term_param(@term), id: nil %>
+      <%= hidden_field_tag :requirement_node_id, node.id, id: nil %>
+      <input type="search" autofocus placeholder="科目名・科目番号で絞り込み" autocomplete="off"
+             aria-label="<%= node.name %>に入れる講義を絞り込み"
+             data-course-filter-target="query" data-action="input->course-filter#filter"
+             class="w-full border border-slate-200 rounded-md px-2 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500">
+      <select name="course_id" size="6" required aria-label="<%= node.name %>に入れる講義を選択"
+              data-course-filter-target="select"
+              class="w-full border border-slate-200 rounded-md px-1 py-1 text-xs text-slate-800 focus:outline-none focus:border-indigo-500">
+        <% @addable_courses.each_with_index do |course, index| %>
+          <option value="<%= course.id %>" data-search="<%= [course.course_number, course.name].compact.join(' ') %>"<% if index.zero? %> selected<% end %>>
+            <%= [course.course_number, course.name, "(#{credit_label(course.credits)})"].compact.join(' ') %>
+          </option>
+        <% end %>
+      </select>
+      <p class="text-[11px] text-slate-500" data-course-filter-target="empty" hidden>見つかりません</p>
+      <div class="flex justify-end">
+        <%= f.submit '予定に追加', data: { course_filter_target: 'submit' },
+                                      class: 'px-2.5 py-1 rounded-md text-[11px] font-semibold bg-indigo-600 text-white hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed cursor-pointer' %>
+      </div>
+    <% end %>
+  <% end %>
+</div>

@@ -64,7 +64,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_15_000000) do
     t.datetime "updated_at", null: false
     t.integer "academic_year", null: false
     t.string "semester", null: false
+    t.bigint "requirement_node_id"
     t.index ["course_id"], name: "index_planned_courses_on_course_id"
+    t.index ["requirement_node_id"], name: "index_planned_courses_on_requirement_node_id"
     t.index ["student_id", "course_id"], name: "index_planned_courses_on_student_id_and_course_id", unique: true
     t.index ["student_id"], name: "index_planned_courses_on_student_id"
     t.check_constraint "academic_year >= 1 AND academic_year <= 9999", name: "planned_courses_year_range"
@@ -205,6 +207,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_15_000000) do
   add_foreign_key "courses", "departments"
   add_foreign_key "departments", "faculties"
   add_foreign_key "planned_courses", "courses"
+  add_foreign_key "planned_courses", "requirement_nodes", on_delete: :nullify
   add_foreign_key "planned_courses", "students"
   add_foreign_key "programs", "departments"
   add_foreign_key "requirement_nodes", "requirement_nodes", column: "parent_id"
