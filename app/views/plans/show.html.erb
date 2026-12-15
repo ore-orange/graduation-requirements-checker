@@ -22,9 +22,11 @@
     %>
 
     <!-- 学期の切り替え（せまい画面ではボタンの列だけ横にスクロール） -->
-    <%# 幅640以上では、スクロールしても上のメニュー（高さ4rem）のすぐ下に残す。スマホは上のメニューが2段で場所をとるので残さない %>
+    <%# 幅640以上では、スクロールしても上のメニューの下に残す。スマホは上のメニューが2段で場所をとるので残さない %>
+    <%# スクロールしてもボタン列が動かないよう、止まる位置を最初の位置と同じにする。 %>
+    <%# 外側の箱を main の上の余白（pt-6）ぶん上に広げ（-mt-6 pt-6）、メニューの下端（高さ4rem＋下線1px）で止める。ボタン列とメニューのすき間はほかの画面と同じ 24px のまま %>
     <%# 外側の箱は、上に残ったときにメニューとのすき間から表が透けて見えないよう、背景の色で埋める %>
-    <div class="sm:sticky sm:top-16 sm:z-20 sm:-mt-2 sm:pt-2 bg-slate-50" data-term-switcher>
+    <div class="sm:sticky sm:top-[calc(4rem+1px)] sm:z-20 sm:-mt-6 sm:pt-6 bg-slate-50" data-term-switcher>
       <nav class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-3" aria-label="学期の切り替え">
         <ol class="flex gap-1.5 overflow-x-auto">
           <!-- 全学期の一覧。2行目は全学期の単位の合計 -->
