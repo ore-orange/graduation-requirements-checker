@@ -1,42 +1,55 @@
 <% content_for :title, "ユーザー管理 | #{app_name}" %>
+<%= render 'shared/toast' %>
 <div class="space-y-6">
   <h2 class="sr-only">ユーザー管理</h2>
 
-  <p role="note" class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs sm:text-sm font-medium text-amber-900">
-    画面の見本です。表示しているのは架空の利用者で、権限の変更はまだできません。
-  </p>
+  <% unless Current.user.google_linked? %>
+    <p role="note" class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs sm:text-sm font-medium text-amber-900">
+      権限を変えるときはGoogleで本人確認をします。Googleアカウントと連携していないため、いまのアカウントでは権限を変えられません。
+    </p>
+  <% end %>
 
   <section class="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs" aria-labelledby="users-heading">
     <div class="border-b border-slate-100 pb-5">
       <h2 id="users-heading" class="text-base font-bold text-slate-900">利用者の一覧</h2>
-      <p class="mt-0.5 text-xs text-slate-500">管理者は、卒業要件・講義データ登録・ユーザー管理の画面を使えます。</p>
+      <p class="mt-0.5 text-xs text-slate-500">
+        管理者は、卒業要件・講義データ登録・ユーザー管理の画面を使えます。権限を変えるときは、そのたびにGoogleで本人確認をします。
+      </p>
     </div>
 
     <div class="overflow-x-auto">
-      <table class="w-full min-w-[44rem] text-left text-sm">
+      <table class="w-full min-w-[36rem] text-left text-sm">
         <thead class="border-b border-slate-200 text-xs text-slate-500">
           <tr>
-            <% %w[メールアドレス 入学年度 コース 権限 操作].each do |label| %>
+            <% %w[メールアドレス 学年 管理者権限].each do |label| %>
               <th scope="col" class="py-3 pr-4 font-semibold"><%= label %></th>
             <% end %>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-100">
           <% @users.each do |user| %>
+            <%# 最後の管理者は外せない。User のバリデーションでも守っているが、押せないことを先に見せる %>
+            <% last_admin = user.admin? && @admin_count <= 1 %>
             <tr>
-              <td class="py-3 pr-4 font-semibold text-slate-900"><%= user.email %></td>
-              <td class="py-3 pr-4 text-slate-700"><%= user.admission_year ? "#{user.admission_year}年度" : '未登録' %></td>
-              <td class="py-3 pr-4 text-slate-700"><%= user.program || '未登録' %></td>
-              <td class="py-3 pr-4">
-                <span class="<%= user.admin ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-100 text-slate-600' %> inline-flex rounded-full px-3 py-1 text-xs font-bold">
-                  <%= user.admin ? '管理者' : '一般ユーザー' %>
-                </span>
+              <td class="py-3 pr-4 font-semibold text-slate-900">
+                <%= user.email %>
+                <% if user == Current.user %><span class="ml-1 text-xs font-normal text-slate-500">（自分）</span><% end %>
               </td>
+              <td class="py-3 pr-4 text-slate-700"><%= user.student ? "#{user.student.grade}年" : '未登録' %></td>
               <td class="py-3">
-                <button type="button" disabled
-                        class="cursor-not-allowed whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-400">
-                  <%= user.admin ? '管理者から外す' : '管理者にする' %>
-                </button>
+                <div class="flex items-center gap-3">
+                  <span class="<%= user.admin? ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-100 text-slate-600' %> inline-flex whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold">
+                    <%= user.admin? ? '管理者' : '一般ユーザー' %>
+                  </span>
+                  <%# turbo: false は必須。Googleへの別ドメインのリダイレクトを、Turboのfetchは追えない %>
+                  <%= button_to (user.admin? ? '管理者から外す' : '管理者にする'),
+                                oauth_request_path(:google_oauth2),
+                                params: AdminRoleChange.params_for(user, admin: !user.admin?),
+                                disabled: last_admin || !Current.user.google_linked?,
+                                title: (last_admin ? '最後の管理者は外せません' : nil),
+                                data: { turbo: false },
+                                class: 'whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:text-slate-400 disabled:hover:bg-white' %>
+                </div>
               </td>
             </tr>
           <% end %>

@@ -30,6 +30,7 @@ ja:
           attributes:
             base:
               no_credential: パスワードかGoogleアカウントのどちらかが必要です
+              last_admin: 最後の管理者は外せません。先にほかの人を管理者にしてください
         student:
           attributes:
             admission_year:

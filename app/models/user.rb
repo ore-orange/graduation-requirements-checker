@@ -20,6 +20,7 @@ class User < ApplicationRecord
   validates :google_uid, uniqueness: true, allow_nil: true
   # どちらの手段も持たない行は、作ってもログインできないので作らせない。
   validate :must_have_credential
+  validate :must_keep_an_admin, if: -> { will_save_change_to_admin?(from: true, to: false) }
 
   # Googleから返ってきた本人情報で、対応する利用者を引き当てる。無ければ作る。
   # 突き合わせはまず google_uid。メールアドレスは本人が変更できるため、
@@ -36,12 +37,29 @@ class User < ApplicationRecord
     google_uid.present?
   end
 
+  # 管理者権限を付け外しする。最後の管理者を外す操作は検証で拒む。
+  # 2人の管理者が同時に互いを外すと、どちらの検証も「もう1人いる」と見て通ってしまうので、
+  # 管理者の行をまとめてロックし、先の操作が終わるまで後の操作を待たせる。
+  def update_admin!(admin)
+    transaction do
+      User.where(admin: true).lock.ids
+      reload.update!(admin: admin)
+    end
+  end
+
   private
 
   def must_have_credential
     return if password_digest.present? || google_uid.present?
 
     errors.add(:base, :no_credential)
+  end
+
+  # 管理者が1人もいなくなると、だれも管理画面を開けず、権限を戻すこともできなくなる。
+  def must_keep_an_admin
+    return if User.where(admin: true).where.not(id: id).exists?
+
+    errors.add(:base, :last_admin)
   end
 end
 

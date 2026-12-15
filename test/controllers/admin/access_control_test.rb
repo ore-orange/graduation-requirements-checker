@@ -74,6 +74,8 @@ module Admin
     end
 
     test '管理者から外れると、ログインしたままでも開けなくなる' do
+      # 最後の管理者は外せないので、もう1人置いておく
+      User.create!(email: 'another-admin@example.test', password: 'a-test-password', admin: true)
       @user.update!(admin: true)
       sign_in_as(@user)
       get admin_users_path
