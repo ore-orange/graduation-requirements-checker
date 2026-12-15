@@ -70,5 +70,19 @@ class UserTest < ActiveSupport::TestCase
 
     assert @user.reload.admin?
   end
+
+  test '最後の管理者は削除できない' do
+    admin = User.create!(email: 'only-admin@example.test', password: PASSWORD, admin: true)
+
+    assert_raises(ActiveRecord::RecordNotDestroyed) { admin.destroy_with_records! }
+    assert_not admin.destroy
+    assert User.exists?(admin.id)
+  end
+
+  test '学生情報のない利用者も削除できる' do
+    @user.destroy_with_records!
+
+    assert_not User.exists?(@user.id)
+  end
 end
 

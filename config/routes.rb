@@ -34,7 +34,7 @@ Rails.application.routes.draw do
   # 管理画面。users.admin が立っていない人には、どのURLも404を返す（Admin::BaseController）。
   namespace :admin do
     get 'requirements', to: 'requirements#show'
-    resources :users, only: :index
+    resources :users, only: %i[index destroy]
     resources :course_registrations, only: :index
     resources :timetable_uploads, only: %i[create show destroy] do
       member do

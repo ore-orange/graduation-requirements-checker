@@ -21,6 +21,7 @@ class User < ApplicationRecord
   # どちらの手段も持たない行は、作ってもログインできないので作らせない。
   validate :must_have_credential
   validate :must_keep_an_admin, if: -> { will_save_change_to_admin?(from: true, to: false) }
+  before_destroy :keep_an_admin_on_destroy, if: :admin?
 
   # Googleから返ってきた本人情報で、対応する利用者を引き当てる。無ければ作る。
   # 突き合わせはまず google_uid。メールアドレスは本人が変更できるため、
@@ -47,6 +48,25 @@ class User < ApplicationRecord
     end
   end
 
+  # 利用者を、学生情報・履修データ・コース所属・履修予定ごと消す（セッションは has_many で消える）。
+  # 履修データなどは誤って消さないよう関連では restrict にしているので、ここで明示して消す。
+  # 最後の管理者は消せない（keep_an_admin_on_destroy）。同時に消されても管理者が残るよう、update_admin! と同じくロックする。
+  def destroy_with_records!
+    transaction do
+      User.where(admin: true).lock.ids
+      reload
+      if student
+        [StudentCourse, StudentProgramAssignment, PlannedCourse].each do |model|
+          model.where(student: student).delete_all
+        end
+        student.destroy!
+        # 消した学生を関連が覚えたままだと、has_one の restrict が「学生がいる」と見て止めるので読み直す。
+        reload
+      end
+      destroy!
+    end
+  end
+
   private
 
   def must_have_credential
@@ -60,6 +80,13 @@ class User < ApplicationRecord
     return if User.where(admin: true).where.not(id: id).exists?
 
     errors.add(:base, :last_admin)
+  end
+
+  def keep_an_admin_on_destroy
+    return if User.where(admin: true).where.not(id: id).exists?
+
+    errors.add(:base, :last_admin_destroy)
+    throw :abort
   end
 end
 

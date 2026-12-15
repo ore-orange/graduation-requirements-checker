@@ -28,9 +28,9 @@ module Admin
       end
 
       assert_response :success
-      assert_select 'thead th', text: /\A(メールアドレス|学年|管理者権限)\z/, count: 3
+      assert_select 'thead th', text: /\A(メールアドレス|学年|ロール)\z/, count: 3
       assert_select 'tbody tr', count: 2
-      assert_select 'tbody tr', text: /admin@ie.u-ryukyu.ac.jp.*未登録.*管理者から外す/m
+      assert_select 'tbody tr', text: /admin@ie.u-ryukyu.ac.jp.*未登録.*管理者/m
       assert_select 'tbody tr', text: /member@ie.u-ryukyu.ac.jp.*3年.*管理者にする/m
     end
 
@@ -40,12 +40,30 @@ module Admin
       assert_select 'tbody input:not([type=hidden])', count: 0
     end
 
-    test '最後の管理者を外すボタンは押せない' do
+    test '自分の行には、権限を外すボタンも削除ボタンも出さない' do
       get admin_users_path
 
       assert_select 'tbody tr', text: /admin@/ do
-        assert_select 'button[disabled]', text: '管理者から外す'
+        assert_select 'button', count: 0
+        assert_select 'form', count: 0
+        assert_select 'dialog', count: 0
       end
+    end
+
+    test 'ほかの管理者の行には、管理者から外すボタンと削除ボタンを出す' do
+      @member.update!(admin: true)
+
+      get admin_users_path
+
+      assert_select 'tbody tr', text: /member@/ do
+        assert_select 'button:not([disabled])', text: '管理者から外す'
+        assert_select 'button[data-action="modal#open"]', text: '削除'
+      end
+    end
+
+    test '一般ユーザーの行には、管理者にするボタンを出す' do
+      get admin_users_path
+
       assert_select 'tbody tr', text: /member@/ do
         assert_select 'button:not([disabled])', text: '管理者にする'
       end
@@ -58,7 +76,7 @@ module Admin
       get admin_users_path
 
       assert_select '[role=note]', text: /Googleアカウントと連携していない/
-      assert_select 'tbody button:not([disabled])', count: 0
+      assert_select "tbody form[action='#{oauth_request_path(:google_oauth2)}'] button:not([disabled])", count: 0
     end
 
     test '本人のGoogleアカウントで確認できたら管理者にする' do
@@ -138,6 +156,71 @@ module Admin
 
       assert_response :not_found
       assert_not @member.reload.admin?
+    end
+
+    test '削除ボタンを押すと出るモーダルに、消える範囲と戻せないことを書く' do
+      get admin_users_path
+
+      assert_select 'tbody tr', text: /member@/ do
+        assert_select 'button[data-action="modal#open"]:not([disabled])', text: '削除'
+        assert_select 'dialog' do
+          assert_select 'p', text: 'member@ie.u-ryukyu.ac.jp'
+          assert_select 'p', text: /履修データ.*元には戻せません/m
+          assert_select 'button[data-action="modal#close"]', text: 'キャンセル'
+          assert_select "form[action='#{admin_user_path(@member)}'] input[name=_method][value=delete]"
+        end
+      end
+      # 削除のフォームはモーダルの中にだけ置き、一覧から1回押しただけでは消えないようにする
+      assert_select "form[action='#{admin_user_path(@member)}']", count: 1
+    end
+
+    test '利用者を、学生情報・履修データ・履修予定・コース所属・セッションごと削除する' do
+      SampleStudent.load!
+      student = SampleStudent.student
+      student.planned_courses.create!(course: Course.first, academic_year: 2027, semester: '前期')
+      student.student_program_assignments.create!(program: student.program, status: 'active')
+      student.user.sessions.create!
+      assert student.student_courses.exists?
+
+      delete admin_user_path(student.user)
+
+      assert_redirected_to admin_users_path
+      assert_equal "#{SampleStudent::EMAIL} を削除しました。", flash[:notice]
+      assert_not User.exists?(student.user_id)
+      assert_not Student.exists?(student.id)
+      [StudentCourse, PlannedCourse, StudentProgramAssignment].each do |model|
+        assert_not model.exists?(student_id: student.id), model.name
+      end
+      assert_not Session.exists?(user_id: student.user_id)
+    end
+
+    test 'ほかの利用者のデータは消さない' do
+      SampleStudent.load!
+
+      assert_no_difference ['StudentCourse.count', 'Student.count'] do
+        delete admin_user_path(@member)
+      end
+      assert User.exists?(SampleStudent.student.user_id)
+    end
+
+    test '最後の管理者は削除できない' do
+      assert_no_difference 'User.count' do
+        delete admin_user_path(@admin)
+      end
+
+      assert_redirected_to admin_users_path
+      assert_match(/最後の管理者は削除できません/, flash[:alert])
+    end
+
+    test '自分を削除したらログイン画面へ戻す' do
+      @member.update!(admin: true)
+
+      delete admin_user_path(@admin)
+
+      assert_redirected_to new_session_path
+      assert_not User.exists?(@admin.id)
+      get root_path
+      assert_redirected_to new_session_path
     end
 
     private
