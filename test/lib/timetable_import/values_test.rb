@@ -18,6 +18,16 @@ module TimetableImport
       assert_equal '1・2・3・4その他', Values.digit_list('1～4その他')
     end
 
+    test 'digit_list turns a range written with a hyphen into a list' do
+      # 共通教育の配当表は時限を「3-4」「3-5」と書いている
+      assert_equal(%w[3・4 3・4・5 3・4 3・4], ['3-4', '3-5', '3－4', '3 - 4'].map { Values.digit_list(it) })
+    end
+
+    test 'digit_list leaves a hyphen range as written when it is reversed or followed by other text' do
+      # 「3-4前半」は「3限と4限の前半」とも「3〜4限を学期の前半」とも読めるので、形を変えない
+      assert_equal(%w[4-1 3-4前半 1・2-3], ['4-1', '3-4前半', '1・2-3'].map { Values.digit_list(it) })
+    end
+
     test 'digit_list results match the list form that can be saved' do
       assert_match Values::DIGIT_LIST, Values.digit_list('1～4')
     end
