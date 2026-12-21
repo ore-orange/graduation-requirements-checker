@@ -7,8 +7,11 @@ module TimetableImport
   class TimetableRows
     REQUIREMENTS = { '必' => '必修', '選' => '選択' }.freeze
     TERM_TYPES = %w[半年 1Q 2Q 3Q 4Q 通年 集中].freeze
-    # 「第1Q」「１クォーター」「第1ｸｫｰﾀｰ」など、n番目のクォーターの書き方(文字の形をそろえたあとで比べる)
-    QUARTER = /\A第?(\d)(?:Q|クォーター)\z/
+    # 「第1Q」「１クォーター」「第1ｸｫｰﾀｰ」「第２クォータ」など、n番目のクォーターの書き方(文字の形をそろえたあとで比べる)
+    QUARTER = /\A第?(\d)(?:Q|クォーター?)\z/
+    # TERM_TYPES に無い書き方のうち、意味が1つに決まるもの。学期(前期・後期)は開講区分とは別に持つので、
+    # 「前期」は前期の半年間ずっと、「半年集中」はその学期の集中講義という意味になる。
+    TERM_ALIASES = { '前期' => '半年', '半年集中' => '集中' }.freeze
 
     # PDFを読んで行を返す。読めないPDFは PdfLayout::Error になる。
     def self.read(pdf_path, semester:)
@@ -56,7 +59,7 @@ module TimetableImport
     # 文字の形(全角の数字、半角カナの「ｸｫｰﾀｰ」など)をそろえてから比べる。
     def term_type(text)
       quarter = text.unicode_normalize(:nfkc).match(QUARTER)
-      quarter ? "#{quarter[1]}Q" : text
+      quarter ? "#{quarter[1]}Q" : TERM_ALIASES.fetch(text, text)
     end
 
     # 値が線で消されて、代わりの値が書かれていない項目も、人に決めてもらう。

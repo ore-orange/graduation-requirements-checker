@@ -63,6 +63,17 @@ module TimetableImport
       assert_equal '4Q', row({ '開講区分' => '第４ｸｫｰﾀｰ' })['開講区分']
     end
 
+    test 'reads a quarter written without the last long vowel mark' do
+      # 工学融合の配当表は「第２クォータ」と書いている
+      assert_equal ['2Q', ''], row({ '開講区分' => '第２クォータ' }).values_at('開講区分', '要確認')
+    end
+
+    test 'reads the term written as the semester or as an intensive course in the semester' do
+      # 2026年度前期の共通教育の配当表は、開講区分に「前期」「半年集中」と書いた行がある
+      assert_equal ['半年', ''], row({ '開講区分' => '前期' }).values_at('開講区分', '要確認')
+      assert_equal ['集中', ''], row({ '曜日' => '', '時限' => '', '開講区分' => '半年集中' }).values_at('開講区分', '要確認')
+    end
+
     test 'turns a range of periods into a list' do
       assert_equal ['4・5', ''], row({ '時限' => '4～5' }).values_at('時限', '要確認')
     end
