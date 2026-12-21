@@ -7,7 +7,7 @@ module TimetableImport
   class TimetableRows
     REQUIREMENTS = { '必' => '必修', '選' => '選択' }.freeze
     TERM_TYPES = %w[半年 1Q 2Q 3Q 4Q 通年 集中].freeze
-    # 「第1Q」「１クォーター」など、n番目のクォーターの書き方
+    # 「第1Q」「１クォーター」「第1ｸｫｰﾀｰ」など、n番目のクォーターの書き方(文字の形をそろえたあとで比べる)
     QUARTER = /\A第?(\d)(?:Q|クォーター)\z/
 
     # PDFを読んで行を返す。読めないPDFは PdfLayout::Error になる。
@@ -53,8 +53,9 @@ module TimetableImport
 
     def requirement(text) = REQUIREMENTS.fetch(text, text)
 
+    # 文字の形(全角の数字、半角カナの「ｸｫｰﾀｰ」など)をそろえてから比べる。
     def term_type(text)
-      quarter = Values.half_width(text).match(QUARTER)
+      quarter = text.unicode_normalize(:nfkc).match(QUARTER)
       quarter ? "#{quarter[1]}Q" : text
     end
 

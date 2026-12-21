@@ -57,6 +57,12 @@ module TimetableImport
       )
     end
 
+    test 'reads a quarter written in half-width katakana' do
+      # 2024年度の共通教育の配当表は「第1ｸｫｰﾀｰ」と半角カナで書いている
+      assert_equal ['1Q', ''], row({ '開講区分' => '第1ｸｫｰﾀｰ' }).values_at('開講区分', '要確認')
+      assert_equal '4Q', row({ '開講区分' => '第４ｸｫｰﾀｰ' })['開講区分']
+    end
+
     test 'turns a range of periods into a list' do
       assert_equal ['4・5', ''], row({ '時限' => '4～5' }).values_at('時限', '要確認')
     end
