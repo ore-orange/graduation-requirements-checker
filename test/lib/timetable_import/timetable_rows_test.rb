@@ -104,6 +104,10 @@ module TimetableImport
       assert_equal '', row({ '曜日' => '', '時限' => '', '開講区分' => '集中' })['要確認']
     end
 
+    test 'accepts an empty grade, as some general education courses leave it blank in the pdf' do
+      assert_equal ['', ''], row({ '受講年次' => '' }).values_at('受講年次', '要確認')
+    end
+
     test 'leaves a reversed range as written and flags it' do
       flagged = row({ '受講年次' => '4～1' })
 

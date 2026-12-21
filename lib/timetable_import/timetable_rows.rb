@@ -68,7 +68,7 @@ module TimetableImport
       reasons = name_reasons(row)
       reasons << '単位が整数でない' unless row['単位'].match?(/\A\d+\z/)
       reasons << '必修選択が不明' unless requirement_known?(row['必修選択'])
-      reasons << '受講年次が不明' unless row['受講年次'].match?(Values::DIGIT_LIST)
+      reasons << '受講年次が不明' unless grade_known?(row['受講年次'])
       reasons << '開講区分が不明' unless TERM_TYPES.include?(row['開講区分'])
       reasons
     end
@@ -85,6 +85,10 @@ module TimetableImport
     # 開き括弧が閉じ括弧より多ければ、切れていると見る。PDFは「(空手）」のように半角と全角を混ぜて書くので、
     # どちらの幅も合わせて数える。括弧の無い名前が切れていても、これでは気づけない。
     def unclosed_bracket?(name) = name.count('（(') > name.count('）)')
+
+    # 受講年次も空でよい。共通教育の日本語・日本事情の科目などは、PDFで受講年次のマスが空になっている。
+    # 空のまま保存する(Course の受講年次は空の並びになる)。空でない値は「1・2」のような数字の並びに限る。
+    def grade_known?(text) = text.empty? || text.match?(Values::DIGIT_LIST)
 
     # 必修選択は空でもよい。共通教育は学科によって必修・選択が変わるので、ほとんどの行が空で書かれている。
     # 罫線のマスごとに読むので、空なのはマスが空のとき。空のまま保存する(Course も空を許す)。
