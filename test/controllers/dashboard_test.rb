@@ -43,27 +43,29 @@ class DashboardTest < ActionDispatch::IntegrationTest
   USER_TABS = %w[卒業ダッシュボード 履修計画表 マイページ].freeze
   ADMIN_TABS = %w[卒業要件 講義データ登録 ユーザー管理].freeze
 
-  test '一般ユーザーのタブは3画面ぶんで、管理画面へのリンクはどこにも無い' do
+  test '一般ユーザーのタブは3画面ぶんで、管理画面へのリンクも管理者のバッジも無い' do
     [root_path, plan_path, profile_path].each do |path|
       get path
 
       assert_equal USER_TABS, css_select('header nav a').map(&:text)
       assert_select 'nav a[aria-current="page"][href=?]', path, count: 1
+      assert_select '[data-role="admin-badge"]', count: 0
       assert_no_match %r{/admin}, response.body
     end
   end
 
-  test '管理者のタブには管理画面の3つが加わる' do
+  test '管理者のタブは管理画面の3つだけで、右上に管理者のバッジを出す' do
     @student.user.update!(admin: true)
 
-    [root_path, plan_path, profile_path,
-     admin_requirements_path, admin_course_registrations_path, admin_users_path].each do |path|
+    [admin_requirements_path, admin_course_registrations_path, admin_users_path].each do |path|
       get path
 
       assert_response :success
-      assert_equal USER_TABS + ADMIN_TABS, css_select('header nav a').map(&:text)
+      assert_equal ADMIN_TABS, css_select('header nav a').map(&:text)
       assert_select 'header nav a[aria-current="page"]', count: 1
       assert_select 'header nav a[aria-current="page"][href=?]', path
+      assert_select 'header [data-role="admin-badge"]', text: '管理者', count: 1
+      assert_select 'header [data-role="admin-badge"] svg', count: 1
     end
   end
 

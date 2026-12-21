@@ -20,10 +20,11 @@
         <% if term_credit[:planned].positive? %> ・ 予定 <%= credit_number(term_credit[:planned]) %>単位<% end %>
       </p>
     </div>
-    <%# 検索パネルを開くボタン。閉じているときだけ出す（plans/_catalogue_toggle） %>
-    <% unless @catalogue_open %>
-      <div class="shrink-0"><%= render 'plans/catalogue_toggle' %></div>
-    <% end %>
+    <%# 履修時間割表の読み取りへのボタンと、検索パネルを開くボタン。検索パネルのボタンは閉じているときだけ出す（plans/_catalogue_toggle） %>
+    <div class="shrink-0 flex flex-wrap justify-end gap-2">
+      <%= render 'plans/enrollment_import_link' %>
+      <% unless @catalogue_open %><%= render 'plans/catalogue_toggle' %><% end %>
+    </div>
   </div>
 
   <!-- 区分バッジの凡例 -->

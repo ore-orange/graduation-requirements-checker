@@ -12,6 +12,9 @@ module StudentWorkspace
   TERM_PARAM = /\A(?<grade>[1-4])-(?<semester>前期|後期)\z/
 
   included do
+    # 管理者を送り出す判定を先に済ませる。学籍の無い管理者を学籍登録へ送らないため。
+    include StudentOnly
+
     before_action :load_workspace
 
     rescue_from SetupIncomplete, with: :show_setup
