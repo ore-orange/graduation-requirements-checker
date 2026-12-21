@@ -631,6 +631,33 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     assert_select "tbody#row-#{broken.id}[data-error-row].bg-red-50"
   end
 
+  test 'many rows that cannot be confirmed are all shown in red, without overflowing the session cookie' do
+    # 共通教育の配当表で全部の行にチェックを入れると、曜日・時限を直す行が100行を超える
+    upload = create_large_upload(120)
+    rows = upload.rows.to_a
+    rows.each { it.update!(period_text: '4(・5)') }
+
+    update_rows(upload, changes: rows.index_with({}), confirmed: rows)
+    follow_redirect!
+
+    assert_response :success
+    assert_select '[role=alert]', text: /確認済みにできない行が120行あります/
+    assert_select 'tbody[data-error-row].bg-red-50', 120
+    assert_select 'tbody[data-error-row] td', text: /時限は/, minimum: 1
+  end
+
+  test 'a row that was fixed before the screen is shown again is not red' do
+    upload = create_large_upload(3)
+    broken = upload.rows.find_by!(position: 1)
+    broken.update!(period_text: '4(・5)')
+
+    update_rows(upload, changes: { broken => {} }, confirmed: [broken])
+    broken.update!(period_text: '4・5')
+    follow_redirect!
+
+    assert_select 'tbody[data-error-row]', 0
+  end
+
   test 'rows that were not sent keep their state' do
     upload = create_large_upload
     untouched = upload.rows.find_by!(position: 3)
