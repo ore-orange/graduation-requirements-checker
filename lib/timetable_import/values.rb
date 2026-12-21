@@ -21,6 +21,12 @@ module TimetableImport
       text.to_s.tr('０-９･', '0-9・')
     end
 
+    # 科目番号の文字の形をそろえる。新しい番号の共通教育は「GH０１」「GＪ０３」のように全角と半角を混ぜて書くので、
+    # 半角の英数字にそろえて、管理画面で普通に打った番号でも探せるようにする。
+    def self.course_number(text)
+      text.to_s.unicode_normalize(:nfkc)
+    end
+
     # 受講年次・時限を、DIGIT_LIST の形にそろえる。全角を半角にし、「1～4」「3-4」を「1・2・3・4」「3・4」に直す。
     # 始まりが終わりより大きい範囲は、書き間違いかもしれないのでそのまま残す(人に確かめてもらう)。
     def self.digit_list(text)

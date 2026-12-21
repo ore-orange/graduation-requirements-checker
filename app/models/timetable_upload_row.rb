@@ -34,7 +34,9 @@ class TimetableUploadRow < ApplicationRecord
 
   def edited_value(field, value)
     value = value.to_s.strip
-    DIGIT_FIELDS.include?(field) ? TimetableImport::Values.digit_list(value) : value
+    return TimetableImport::Values.digit_list(value) if DIGIT_FIELDS.include?(field)
+
+    field == :course_number ? TimetableImport::Values.course_number(value) : value
   end
 
   # 今の値がDBに入れられる形か(確認済みにしてよいか)。問題があればその一覧を返す。

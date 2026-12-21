@@ -28,6 +28,11 @@ module TimetableImport
       assert_equal(%w[4-1 3-4前半 1・2-3], ['4-1', '3-4前半', '1・2-3'].map { Values.digit_list(it) })
     end
 
+    test 'course_number turns full-width letters and digits into half-width ones' do
+      # 新しい番号の共通教育は、全角と半角を混ぜて書いている
+      assert_equal(%w[GH01 GJ03 GR62 知能326], %w[GH０１ GＪ０３ ＧＲ６２ 知能326].map { Values.course_number(it) })
+    end
+
     test 'digit_list results match the list form that can be saved' do
       assert_match Values::DIGIT_LIST, Values.digit_list('1～4')
     end

@@ -41,7 +41,7 @@ module TimetableImport
       row = {
         '学期' => @semester,
         '講義コード' => code.text,
-        '科目番号' => values.fetch('科目番号', ''),
+        '科目番号' => Values.course_number(values['科目番号']),
         '科目名' => values.fetch('科目名', ''),
         '単位' => Values.half_width(values['単位']),
         '必修選択' => requirement(values.fetch('必修選択', '')),

@@ -74,6 +74,10 @@ module TimetableImport
       assert_equal ['集中', ''], row({ '曜日' => '', '時限' => '', '開講区分' => '半年集中' }).values_at('開講区分', '要確認')
     end
 
+    test 'reads a course number written in full width as half width' do
+      assert_equal 'GH01', row({ '科目番号' => 'GH０１' })['科目番号']
+    end
+
     test 'turns a range of periods into a list' do
       assert_equal ['4・5', ''], row({ '時限' => '4～5' }).values_at('時限', '要確認')
     end

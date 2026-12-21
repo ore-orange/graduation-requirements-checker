@@ -418,6 +418,15 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     assert_equal [3, 4, 5], Course.find_by!(lecture_code: '610000071').periods
   end
 
+  test 'a course number typed in full width is saved in half width' do
+    upload = create_upload
+    row = upload.rows.first
+
+    update_rows(upload, changes: { row => { 'course_number' => 'GH０１' } }, confirmed: [row])
+
+    assert_equal 'GH01', row.reload.course_number
+  end
+
   test 'a grade range typed as written in the pdf is saved as a list' do
     upload = create_upload
     row = upload.rows.first
