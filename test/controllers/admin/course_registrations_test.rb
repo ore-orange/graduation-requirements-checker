@@ -333,6 +333,19 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     assert_select 'p', text: /必ず、PDFと見比べて内容を確認してください/
   end
 
+  test 'every term type the reader accepts can be chosen, so a 3Q row is not shown as outside the choices' do
+    upload_pdf(rows: [PARSED_ROW.merge('開講区分' => '3Q')])
+    row = TimetableUpload.order(:id).last.rows.first
+
+    get admin_timetable_upload_path(TimetableUpload.order(:id).last), env: ENV_LOCAL
+
+    select = "select[name='rows[#{row.id}][term_type]']"
+    assert_select "#{select} option", text: '3Q'
+    assert_select "#{select} option[selected]", text: '3Q'
+    assert_select "#{select} option", text: /選択肢にありません/, count: 0
+    TimetableImport::TimetableRows::TERM_TYPES.each { |term| assert_select "#{select} option", text: term }
+  end
+
   test 'cannot commit until every row is confirmed' do
     upload = create_upload
 
