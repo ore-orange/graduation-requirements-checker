@@ -65,15 +65,26 @@ module TimetableImport
     end
 
     def value_reasons(row)
-      reasons = []
-      reasons << '科目番号なし' if row['科目番号'].empty?
-      reasons << '科目名なし' if row['科目名'].empty?
+      reasons = name_reasons(row)
       reasons << '単位が整数でない' unless row['単位'].match?(/\A\d+\z/)
       reasons << '必修選択が不明' unless requirement_known?(row['必修選択'])
       reasons << '受講年次が不明' unless row['受講年次'].match?(Values::DIGIT_LIST)
       reasons << '開講区分が不明' unless TERM_TYPES.include?(row['開講区分'])
       reasons
     end
+
+    def name_reasons(row)
+      reasons = []
+      reasons << '科目番号なし' if row['科目番号'].empty?
+      reasons << '科目名なし' if row['科目名'].empty?
+      reasons << '科目名が切れているかも' if unclosed_bracket?(row['科目名'])
+      reasons
+    end
+
+    # 長い科目名は、PDFのマスに入りきらずに途中で切れていることがある(PDFそのものが切れている)。
+    # 開き括弧が閉じ括弧より多ければ、切れていると見る。PDFは「(空手）」のように半角と全角を混ぜて書くので、
+    # どちらの幅も合わせて数える。括弧の無い名前が切れていても、これでは気づけない。
+    def unclosed_bracket?(name) = name.count('（(') > name.count('）)')
 
     # 必修選択は空でもよい。共通教育は学科によって必修・選択が変わるので、ほとんどの行が空で書かれている。
     # 罫線のマスごとに読むので、空なのはマスが空のとき。空のまま保存する(Course も空を許す)。

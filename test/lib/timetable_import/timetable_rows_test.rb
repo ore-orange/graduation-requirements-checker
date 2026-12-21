@@ -90,6 +90,16 @@ module TimetableImport
       assert_equal %w[選必 必修選択が不明], row({ '必修選択' => '選必' }).values_at('必修選択', '要確認')
     end
 
+    test 'flags a name whose bracket is not closed, as it may be cut off in the PDF' do
+      assert_equal '科目名が切れているかも', row({ '科目名' => '運動・スポーツ科学演習(ニュースポーツ' })['要確認']
+    end
+
+    test 'does not flag a name whose brackets are closed, even when half and full width are mixed' do
+      assert_equal(['', '', ''], ['運動・スポーツ科学演習(空手）', '総合特別講義（A）', '工学基礎演習'].map do |name|
+        row({ '科目名' => name })['要確認']
+      end)
+    end
+
     test 'needs no weekday or period for an intensive course' do
       assert_equal '', row({ '曜日' => '', '時限' => '', '開講区分' => '集中' })['要確認']
     end
