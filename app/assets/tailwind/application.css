@@ -137,3 +137,41 @@
     @apply bg-sky-50 text-sky-800 ring-1 ring-sky-200;
   }
 }
+
+/* 卒業要件の区分の樹形図。親から子へ、縦の線と横の枝でつなぐ(ファイルの tree 表示と同じ形)。
+   各区分の左に縦の線を引き、行の高さの真ん中で横に枝を出す。最後の子は枝のところで縦の線を止める。
+   縦の線は少し上(親の行の余白)から始めて、親の行とつながって見えるようにする。 */
+@layer components {
+  .requirement-tree ul,
+  ul.requirement-tree {
+    @apply ml-4 pl-6;
+  }
+
+  .requirement-tree li {
+    @apply relative;
+  }
+
+  .requirement-tree li::before {
+    @apply absolute -left-6 -top-2 bottom-0 border-l-2 border-slate-300 content-[''];
+  }
+
+  .requirement-tree li:last-child::before {
+    @apply bottom-auto h-9;
+  }
+
+  /* 行にマウスを乗せると、その区分と、下にあるすべての区分をまとめて灰色にする。
+     「×」で消すと下の区分も一緒に消えるので、消える範囲が見えるようにする。
+     乗せた行の区分(li)だけが当たり、親の区分には当たらない(親の li の直下の行は乗っていないため)。 */
+  .requirement-tree li:has(> div:hover) {
+    @apply rounded-lg bg-slate-100;
+  }
+
+  /* 一番上の区分の名前は太字にする */
+  ul.requirement-tree > li > div .requirement-node-name {
+    @apply font-bold;
+  }
+
+  .requirement-tree li::after {
+    @apply absolute -left-6 top-7 w-5 border-t-2 border-slate-300 content-[''];
+  }
+}
