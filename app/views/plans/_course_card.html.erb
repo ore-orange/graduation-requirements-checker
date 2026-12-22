@@ -37,15 +37,15 @@
       <% @catalogue_pane_params.each do |name, value| %>
         <%= hidden_field_tag name, value, id: nil %>
       <% end %>
-      <%# 選ぶとすぐに保存する %>
-      <select name="status" aria-label="<%= record.course.name %>の状態" onchange="this.form.requestSubmit()"
-              class="w-full rounded-md border border-slate-200 bg-white px-1.5 py-1 text-[11px] font-semibold text-slate-700 cursor-pointer focus:outline-none focus:border-indigo-500">
-        <% selected = selected_status(record) %>
-        <% unless statuses.include?(selected) %>
+      <%# 選ぶとすぐに保存する。欄の色は、選ばれている状態に合わせる %>
+      <% shown_state = select_state(record, statuses) %>
+      <select name="status" aria-label="<%= record.course.name %>の状態" onchange="this.form.requestSubmit()" data-select-state="<%= shown_state %>"
+              class="w-full rounded-md border <%= PlansHelper::STATUS_SELECT_TONES.fetch(shown_state) %> px-1.5 py-1 text-[11px] font-semibold cursor-pointer focus:outline-none focus:border-indigo-500">
+        <% if %i[missing unknown].include?(shown_state) %>
           <%# 学期が過ぎたのに結果を選んでいない科目など。選べる状態のどれでもないことがわかるようにする %>
-          <option value="" selected disabled><%= PlansHelper::CARD_STATES.fetch(selected == 'unknown' ? :unknown : :missing)[:label] %></option>
+          <option value="" selected disabled><%= PlansHelper::CARD_STATES.fetch(shown_state)[:label] %></option>
         <% end %>
-        <%= options_for_select(statuses.map { |status| [status_option_label(status), status] }, selected) %>
+        <%= options_for_select(status_options(statuses), selected_status(record)) %>
       </select>
     <% end %>
   <% end %>

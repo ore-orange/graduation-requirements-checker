@@ -54,6 +54,7 @@ class PlanOverviewTest < ApplicationSystemTestCase
 
     assert_text "#{enrollment.course.name}の状態を変更しました"
     assert_selector "[data-enrollment='#{enrollment.id}'][data-card-state='failed']"
+    assert_selector "[data-enrollment='#{enrollment.id}'] select[data-select-state='failed']"
     assert_equal 'failed', enrollment.reload.enrollment_status
   end
 

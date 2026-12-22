@@ -81,6 +81,19 @@ class PlanTermRecordsTest < ActionDispatch::IntegrationTest
     assert_select "[data-plan='#{future.id}']", text: /履修予定/
   end
 
+  test '状態を選ぶ欄は、履修中は青、履修済みは緑、不合格は赤にする' do
+    { 'registered' => 'bg-sky-100', 'completed' => 'bg-emerald-50', 'failed' => 'bg-red-50' }.each do |status, color|
+      record = enroll(status, credits: (2 if status == 'completed'))
+      get plan_path(term: '3-後期')
+
+      assert_select "[data-enrollment='#{record.id}'] select.#{color}", count: 1
+      # 開いたメニューの行も、選んでいる状態に関係なくそれぞれの色にする
+      assert_select "[data-enrollment='#{record.id}'] option.bg-emerald-50[value='completed']", text: '履修済み'
+      assert_select "[data-enrollment='#{record.id}'] option.bg-red-50[value='failed']", text: '不合格'
+      record.destroy!
+    end
+  end
+
   test '現在の学期では「履修予定」と出さず、手で追加した科目もPDFから登録した科目も「履修中」と出す' do
     add('3-後期')
     enroll('registered', course: Course.find_by!(curriculum_key: 'network_security'))

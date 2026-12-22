@@ -26,6 +26,15 @@ module PlansHelper
     custom: { label: '要確認', card: 'border-dashed border-amber-300 bg-white', text: 'text-amber-800',
               chip: 'bg-amber-100 text-amber-900' }
   }.freeze
+  # 状態を選ぶ欄の色。緑と赤は結果のメッセージ（shared/_toast）、青は履修中のカードと同じ色を使う。
+  # missing と unknown は、まだ何も選んでいないときの色
+  STATUS_SELECT_TONES = {
+    taking: 'border-sky-300 bg-sky-100 text-sky-800',
+    completed: 'border-emerald-300 bg-emerald-50 text-emerald-800',
+    failed: 'border-red-300 bg-red-50 text-red-800',
+    missing: 'border-amber-300 bg-white text-amber-800',
+    unknown: 'border-amber-300 bg-white text-amber-800'
+  }.freeze
   # 履修中・履修予定の科目を、学期の時期ごとに何と呼ぶか
   UNSETTLED_STATES = { past: :missing, current: :taking, future: :planned }.freeze
 
@@ -45,7 +54,23 @@ module PlansHelper
     StudentWorkspace::CURRENT_STATUSES.include?(status) ? 'registered' : status
   end
 
-  def status_option_label(status) = CARD_STATES.fetch(status == 'registered' ? :taking : status.to_sym)[:label]
+  # 状態を選ぶ欄に出ている状態（CARD_STATES のキー）。選べる状態のどれでもなければ、結果未入力か状態未確認。
+  def select_state(record, statuses)
+    status = selected_status(record)
+    return option_state(status) if statuses.include?(status)
+
+    status == 'unknown' ? :unknown : :missing
+  end
+
+  # 選択肢。開いたメニューでも、行ごとにその状態の色を付ける。
+  def status_options(statuses)
+    statuses.map do |status|
+      state = option_state(status)
+      [CARD_STATES.fetch(state)[:label], status, { class: STATUS_SELECT_TONES.fetch(state) }]
+    end
+  end
+
+  def option_state(status) = status == 'registered' ? :taking : status.to_sym
 
   # その時期の学期に科目を追加したときの状態の名前
   def added_state_label(phase) = CARD_STATES.fetch(phase == :past ? :completed : UNSETTLED_STATES.fetch(phase))[:label]
