@@ -696,6 +696,18 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test '計画表の年次の暦年は、学生の入学年度に合わせて変わる' do
+    { 2024 => { '1-前期' => 2024, '4-後期' => 2027 },
+      2025 => { '1-前期' => 2025, '4-後期' => 2028 } }.each do |admission_year, terms|
+      @student.update!(admission_year: admission_year)
+      terms.each do |term, year|
+        CurriculumRepository.stub(:find, @curriculum) { get plan_path(term: term) }
+
+        assert_select 'h2', text: /（#{year}年度）/, count: 1
+      end
+    end
+  end
+
   test '各画面にほかの画面へのリンクがある' do
     get root_path
 

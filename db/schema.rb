@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_15_000000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_22_010000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -26,7 +26,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_15_000000) do
     t.string "requirement_type"
     t.integer "grade_years", default: [], null: false, array: true
     t.string "weekday"
-    t.integer "periods", default: [], null: false, array: true
+    t.string "periods"
     t.string "term_type"
     t.bigint "department_id"
     t.index ["course_number"], name: "index_courses_on_course_number"
@@ -34,8 +34,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_15_000000) do
     t.index ["year", "semester", "lecture_code"], name: "index_courses_on_year_and_semester_and_lecture_code", unique: true, where: "(lecture_code IS NOT NULL)"
     t.check_constraint "credits::numeric >= 0::numeric", name: "courses_nonnegative_credits"
     t.check_constraint "lecture_code IS NULL AND semester IS NULL OR lecture_code IS NOT NULL AND semester IS NOT NULL", name: "courses_offering_pair"
-    t.check_constraint "requirement_type IS NULL OR (requirement_type::text = ANY (ARRAY['必修'::character varying, '選択'::character varying]::text[]))", name: "courses_requirement_type"
-    t.check_constraint "semester IS NULL OR (semester::text = ANY (ARRAY['前期'::character varying, '後期'::character varying]::text[]))", name: "courses_semester"
+    t.check_constraint "requirement_type IS NULL OR (requirement_type::text = ANY (ARRAY['必修'::character varying::text, '選択'::character varying::text]))", name: "courses_requirement_type"
+    t.check_constraint "semester IS NULL OR (semester::text = ANY (ARRAY['前期'::character varying::text, '後期'::character varying::text]))", name: "courses_semester"
     t.check_constraint "year IS NULL OR year >= 1 AND year <= 9999", name: "courses_year_range"
   end
 
@@ -161,7 +161,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_15_000000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.integer "year", null: false
-    t.bigint "department_id", null: false
+    t.bigint "department_id"
     t.index ["department_id"], name: "index_timetable_uploads_on_department_id"
     t.check_constraint "semester::text = ANY (ARRAY['前期'::character varying::text, '後期'::character varying::text])", name: "timetable_uploads_semester"
     t.check_constraint "year >= 1 AND year <= 9999", name: "timetable_uploads_year_range"
