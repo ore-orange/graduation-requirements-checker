@@ -12,17 +12,18 @@
     </div>
 
     <nav class="flex overflow-x-auto max-w-full space-x-1 bg-slate-100 p-1 rounded-xl border border-slate-200/60" aria-label="画面の切り替え">
-      <% user_tabs = [[root_path, '卒業ダッシュボード'], [plan_path, '履修計画表'], [profile_path, 'マイページ']] %>
-      <%# 管理者にだけ出す。出さないだけでは防げないので、アクセスの制御は Admin::BaseController が行う %>
-      <% admin_tabs = [[admin_requirements_path, '卒業要件'], [admin_course_registrations_path, '講義データ登録'],
-                       [admin_users_path, 'ユーザー管理']] %>
-      <% (Current.user&.admin? ? user_tabs + admin_tabs : user_tabs).each do |path, label| %>
+      <%# 管理者は学生の機能を使わないので、管理者と学生で出すタブを分ける。
+          出さないだけでは防げないので、アクセスの制御は Admin::BaseController と StudentOnly が行う %>
+      <% tabs = if Current.user&.admin?
+                  [[admin_requirements_path, '卒業要件'], [admin_course_registrations_path, '講義データ登録'],
+                   [admin_users_path, 'ユーザー管理']]
+                else
+                  [[root_path, '卒業ダッシュボード'], [plan_path, '履修計画表'], [profile_path, 'マイページ']]
+                end %>
+      <% tabs.each do |path, label| %>
         <%# 取り込みの確認画面は「講義データ登録」の中にいる扱いにする %>
         <% active = current_page?(path) ||
                     (path == admin_course_registrations_path && request.path.start_with?(admin_timetable_uploads_path)) %>
-        <% if path == admin_tabs.first.first %>
-          <span class="my-1 w-px shrink-0 bg-slate-300" aria-hidden="true"></span>
-        <% end %>
         <%= link_to label, path,
               aria: { current: ('page' if active) },
               class: ['whitespace-nowrap px-3.5 py-1.5 rounded-lg text-xs sm:text-sm transition-all',
@@ -30,7 +31,19 @@
       <% end %>
     </nav>
 
-    <%= button_to 'ログアウト', session_path, method: :delete,
-                  class: 'whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900 sm:text-sm' %>
+    <div class="flex items-center gap-2">
+      <% if Current.user&.admin? %>
+        <%# 管理者としてログインしていることが、どの管理画面でも右上で分かるようにする %>
+        <span class="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700"
+              data-role="admin-badge">
+          <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+            <path fill-rule="evenodd" clip-rule="evenodd" d="M4 16.5v-13h-.25a.75.75 0 0 1 0-1.5h12.5a.75.75 0 0 1 0 1.5H16v13h.25a.75.75 0 0 1 0 1.5h-3.5a.75.75 0 0 1-.75-.75v-2.5a.75.75 0 0 0-.75-.75h-2.5a.75.75 0 0 0-.75.75v2.5a.75.75 0 0 1-.75.75h-3.5a.75.75 0 0 1 0-1.5H4Zm3-11a.5.5 0 0 1 .5-.5h1a.5.5 0 0 1 .5.5v1a.5.5 0 0 1-.5.5h-1a.5.5 0 0 1-.5-.5v-1ZM7.5 9a.5.5 0 0 0-.5.5v1a.5.5 0 0 0 .5.5h1a.5.5 0 0 0 .5-.5v-1a.5.5 0 0 0-.5-.5h-1ZM11 5.5a.5.5 0 0 1 .5-.5h1a.5.5 0 0 1 .5.5v1a.5.5 0 0 1-.5.5h-1a.5.5 0 0 1-.5-.5v-1Zm.5 3.5a.5.5 0 0 0-.5.5v1a.5.5 0 0 0 .5.5h1a.5.5 0 0 0 .5-.5v-1a.5.5 0 0 0-.5-.5h-1Z"/>
+          </svg>
+          管理者
+        </span>
+      <% end %>
+      <%= button_to 'ログアウト', session_path, method: :delete,
+                    class: 'whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900 sm:text-sm' %>
+    </div>
   </div>
 </header>
