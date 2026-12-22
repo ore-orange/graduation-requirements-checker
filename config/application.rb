@@ -8,6 +8,9 @@ Bundler.require(*Rails.groups)
 
 module App
   class Application < Rails::Application
+    # 管理者にも学生の画面を開かせ、ナビに両方のタブを出すか。開発環境だけ true にする（config/environments/development.rb）。
+    config.x.show_all_screens = false
+
     # Initialize configuration defaults for originally generated Rails version.
     config.load_defaults 8.1
 
