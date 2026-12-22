@@ -333,6 +333,19 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     assert_select 'p', text: /必ず、PDFと見比べて内容を確認してください/
   end
 
+  test 'every term type the reader accepts can be chosen, so a 3Q row is not shown as outside the choices' do
+    upload_pdf(rows: [PARSED_ROW.merge('開講区分' => '3Q')])
+    row = TimetableUpload.order(:id).last.rows.first
+
+    get admin_timetable_upload_path(TimetableUpload.order(:id).last), env: ENV_LOCAL
+
+    select = "select[name='rows[#{row.id}][term_type]']"
+    assert_select "#{select} option", text: '3Q'
+    assert_select "#{select} option[selected]", text: '3Q'
+    assert_select "#{select} option", text: /選択肢にありません/, count: 0
+    TimetableImport::TimetableRows::TERM_TYPES.each { |term| assert_select "#{select} option", text: term }
+  end
+
   test 'cannot commit until every row is confirmed' do
     upload = create_upload
 
@@ -403,6 +416,15 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
 
     post commit_admin_timetable_upload_path(upload), env: ENV_LOCAL
     assert_equal [3, 4, 5], Course.find_by!(lecture_code: '610000071').periods
+  end
+
+  test 'a course number typed in full width is saved in half width' do
+    upload = create_upload
+    row = upload.rows.first
+
+    update_rows(upload, changes: { row => { 'course_number' => 'GH０１' } }, confirmed: [row])
+
+    assert_equal 'GH01', row.reload.course_number
   end
 
   test 'a grade range typed as written in the pdf is saved as a list' do
@@ -607,6 +629,33 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     follow_redirect!
     assert_select '[role=alert]', text: /確認済みにできない行が1行あります/
     assert_select "tbody#row-#{broken.id}[data-error-row].bg-red-50"
+  end
+
+  test 'many rows that cannot be confirmed are all shown in red, without overflowing the session cookie' do
+    # 共通教育の配当表で全部の行にチェックを入れると、曜日・時限を直す行が100行を超える
+    upload = create_large_upload(120)
+    rows = upload.rows.to_a
+    rows.each { it.update!(period_text: '4(・5)') }
+
+    update_rows(upload, changes: rows.index_with({}), confirmed: rows)
+    follow_redirect!
+
+    assert_response :success
+    assert_select '[role=alert]', text: /確認済みにできない行が120行あります/
+    assert_select 'tbody[data-error-row].bg-red-50', 120
+    assert_select 'tbody[data-error-row] td', text: /時限は/, minimum: 1
+  end
+
+  test 'a row that was fixed before the screen is shown again is not red' do
+    upload = create_large_upload(3)
+    broken = upload.rows.find_by!(position: 1)
+    broken.update!(period_text: '4(・5)')
+
+    update_rows(upload, changes: { broken => {} }, confirmed: [broken])
+    broken.update!(period_text: '4・5')
+    follow_redirect!
+
+    assert_select 'tbody[data-error-row]', 0
   end
 
   test 'rows that were not sent keep their state' do

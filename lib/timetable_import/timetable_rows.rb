@@ -7,8 +7,11 @@ module TimetableImport
   class TimetableRows
     REQUIREMENTS = { '必' => '必修', '選' => '選択' }.freeze
     TERM_TYPES = %w[半年 1Q 2Q 3Q 4Q 通年 集中].freeze
-    # 「第1Q」「１クォーター」など、n番目のクォーターの書き方
-    QUARTER = /\A第?(\d)(?:Q|クォーター)\z/
+    # 「第1Q」「１クォーター」「第1ｸｫｰﾀｰ」「第２クォータ」など、n番目のクォーターの書き方(文字の形をそろえたあとで比べる)
+    QUARTER = /\A第?(\d)(?:Q|クォーター?)\z/
+    # TERM_TYPES に無い書き方のうち、意味が1つに決まるもの。学期(前期・後期)は開講区分とは別に持つので、
+    # 「前期」は前期の半年間ずっと、「半年集中」はその学期の集中講義という意味になる。
+    TERM_ALIASES = { '前期' => '半年', '半年集中' => '集中' }.freeze
 
     # PDFを読んで行を返す。読めないPDFは PdfLayout::Error になる。
     def self.read(pdf_path, semester:)
@@ -38,7 +41,7 @@ module TimetableImport
       row = {
         '学期' => @semester,
         '講義コード' => code.text,
-        '科目番号' => values.fetch('科目番号', ''),
+        '科目番号' => Values.course_number(values['科目番号']),
         '科目名' => values.fetch('科目名', ''),
         '単位' => Values.half_width(values['単位']),
         '必修選択' => requirement(values.fetch('必修選択', '')),
@@ -53,9 +56,10 @@ module TimetableImport
 
     def requirement(text) = REQUIREMENTS.fetch(text, text)
 
+    # 文字の形(全角の数字、半角カナの「ｸｫｰﾀｰ」など)をそろえてから比べる。
     def term_type(text)
-      quarter = Values.half_width(text).match(QUARTER)
-      quarter ? "#{quarter[1]}Q" : text
+      quarter = text.unicode_normalize(:nfkc).match(QUARTER)
+      quarter ? "#{quarter[1]}Q" : TERM_ALIASES.fetch(text, text)
     end
 
     # 値が線で消されて、代わりの値が書かれていない項目も、人に決めてもらう。
@@ -64,15 +68,30 @@ module TimetableImport
     end
 
     def value_reasons(row)
-      reasons = []
-      reasons << '科目番号なし' if row['科目番号'].empty?
-      reasons << '科目名なし' if row['科目名'].empty?
+      reasons = name_reasons(row)
       reasons << '単位が整数でない' unless row['単位'].match?(/\A\d+\z/)
       reasons << '必修選択が不明' unless requirement_known?(row['必修選択'])
-      reasons << '受講年次が不明' unless row['受講年次'].match?(Values::DIGIT_LIST)
+      reasons << '受講年次が不明' unless grade_known?(row['受講年次'])
       reasons << '開講区分が不明' unless TERM_TYPES.include?(row['開講区分'])
       reasons
     end
+
+    def name_reasons(row)
+      reasons = []
+      reasons << '科目番号なし' if row['科目番号'].empty?
+      reasons << '科目名なし' if row['科目名'].empty?
+      reasons << '科目名が切れているかも' if unclosed_bracket?(row['科目名'])
+      reasons
+    end
+
+    # 長い科目名は、PDFのマスに入りきらずに途中で切れていることがある(PDFそのものが切れている)。
+    # 開き括弧が閉じ括弧より多ければ、切れていると見る。PDFは「(空手）」のように半角と全角を混ぜて書くので、
+    # どちらの幅も合わせて数える。括弧の無い名前が切れていても、これでは気づけない。
+    def unclosed_bracket?(name) = name.count('（(') > name.count('）)')
+
+    # 受講年次も空でよい。共通教育の日本語・日本事情の科目などは、PDFで受講年次のマスが空になっている。
+    # 空のまま保存する(Course の受講年次は空の並びになる)。空でない値は「1・2」のような数字の並びに限る。
+    def grade_known?(text) = text.empty? || text.match?(Values::DIGIT_LIST)
 
     # 必修選択は空でもよい。共通教育は学科によって必修・選択が変わるので、ほとんどの行が空で書かれている。
     # 罫線のマスごとに読むので、空なのはマスが空のとき。空のまま保存する(Course も空を許す)。

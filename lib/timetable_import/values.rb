@@ -12,19 +12,36 @@ module TimetableImport
     # 「1～4」のような範囲。波の形の違う「～」「〜」「~」をどれも受け付ける
     RANGE = /(\d)\s*[～〜~]\s*(\d)/
 
+    # 「3-4」のようにハイフンで書いた範囲。値の全体がこの形のときだけ範囲とみなす。
+    # 「3-4前半」のように後ろに文字が続くものは、意味が1つに決まらないのでそのまま残す(人に確かめてもらう)。
+    HYPHEN_RANGE = /\A(\d)\s*[-－]\s*(\d)\z/
+
     # 全角で書かれた数字・中黒を半角・「・」にそろえる
     def self.half_width(text)
       text.to_s.tr('０-９･', '0-9・')
     end
 
-    # 受講年次・時限を、DIGIT_LIST の形にそろえる。全角を半角にし、「1～4」を「1・2・3・4」に直す。
+    # 科目番号の文字の形をそろえる。新しい番号の共通教育は「GH０１」「GＪ０３」のように全角と半角を混ぜて書くので、
+    # 半角の英数字にそろえて、管理画面で普通に打った番号でも探せるようにする。
+    def self.course_number(text)
+      text.to_s.unicode_normalize(:nfkc)
+    end
+
+    # 受講年次・時限を、DIGIT_LIST の形にそろえる。全角を半角にし、「1～4」「3-4」を「1・2・3・4」「3・4」に直す。
     # 始まりが終わりより大きい範囲は、書き間違いかもしれないのでそのまま残す(人に確かめてもらう)。
     def self.digit_list(text)
-      half_width(text).gsub(RANGE) do
-        first, last = Regexp.last_match.captures.map(&:to_i)
-        first < last ? (first..last).to_a.join('・') : Regexp.last_match(0)
-      end
+      text = half_width(text)
+      return expand(text, *Regexp.last_match.captures) if text.match(HYPHEN_RANGE)
+
+      text.gsub(RANGE) { expand(Regexp.last_match(0), *Regexp.last_match.captures) }
     end
+
+    # 範囲の始まりと終わりの数字を「・」でつないだ並びにする。逆向きなら written をそのまま返す。
+    def self.expand(written, first, last)
+      range = first.to_i..last.to_i
+      range.size > 1 ? range.to_a.join('・') : written
+    end
+    private_class_method :expand
   end
 end
 
