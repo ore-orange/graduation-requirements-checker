@@ -47,7 +47,7 @@
                 <td class="p-1.5 align-top border-r border-slate-100 last:border-r-0 <%= current_column if term == @current_term %>">
                   <div class="space-y-1">
                     <% @plans_by_node_term.fetch([node.id, term], []).each do |plan| %>
-                      <%= render 'plans/overview_card', record: plan %>
+                      <%= render 'plans/overview_card', record: plan, phase: :future %>
                     <% end %>
                     <% if @open_terms.include?(term) %>
                       <%= link_to '＋ 追加', plan_path(term: term_param(term), add_node: node.id, anchor: dom_id(node, :plan)),

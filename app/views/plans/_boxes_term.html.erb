@@ -57,7 +57,7 @@
                 <% if cell_plans.any? || @term_open %>
                   <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                     <% cell_plans.each do |plan| %>
-                      <%= render 'plans/plan_card', plan: plan %>
+                      <%= render 'plans/course_card', record: plan, phase: :future %>
                     <% end %>
                     <% if @term_open && @add_node != node %>
                       <%= link_to '＋ 科目を追加', plan_path(term: term_param(@term), add_node: node.id, anchor: dom_id(node, :plan)),
@@ -89,7 +89,7 @@
             <td class="p-2.5">
               <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 <% unboxed.each do |plan| %>
-                  <%= render 'plans/plan_card', plan: plan %>
+                  <%= render 'plans/course_card', record: plan, phase: :future %>
                 <% end %>
               </div>
             </td>

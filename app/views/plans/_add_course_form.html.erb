@@ -1,4 +1,4 @@
-<%# 区分の科目を便覧から選んで予定に追加するフォーム。学期の画面の追加の枠と、一覧の小窓で使う %>
+<%# 区分の科目を便覧から選んで追加するフォーム。過去の学期には履修済み、今の学期には履修中、将来の学期には履修予定として入る。学期の画面の追加の枠と、一覧の小窓で使う %>
 <!-- この行の区分の科目だけ。打った文字で一覧を絞り込む -->
 <%= form_with url: plan_courses_path, class: 'space-y-2', data: { controller: 'course-filter' } do |f| %>
   <%= hidden_field_tag :term, term, id: nil, data: { term_field: true } %>
@@ -22,7 +22,7 @@
   </select>
   <p class="text-[11px] text-slate-500" data-course-filter-target="empty" hidden>見つかりません</p>
   <div class="flex justify-end">
-    <%= f.submit '予定に追加', data: { course_filter_target: 'submit' },
+    <%= f.submit "#{added_state_label(term_phase(overview ? @current_term : @term))}として追加", data: { course_filter_target: 'submit' },
                               class: 'px-2.5 py-1 rounded-md text-[11px] font-semibold bg-indigo-600 text-white hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed cursor-pointer' %>
   </div>
 <% end %>

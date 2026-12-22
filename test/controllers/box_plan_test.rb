@@ -82,6 +82,24 @@ class BoxPlanTest < ActionDispatch::IntegrationTest
     assert_select "[data-box-group='#{@language.id}']", text: /予定 6.*必要 12.*不足・あと6単位/m
   end
 
+  test '状態は選べず、カードは予定として出し、状態を送っても履修履歴に移さない' do
+    add(@english, @first)
+    plan = @student.planned_courses.find_by!(course: @english)
+
+    get plan_path(term: '1-後期')
+    assert_select "[data-plan='#{plan.id}'][data-card-state=planned]"
+    assert_select "[data-plan='#{plan.id}'] select[name=status]", count: 0
+
+    patch plan_course_path(plan), params: { status: 'completed', term: '1-後期' }
+    assert PlannedCourse.exists?(plan.id)
+    assert_equal 0, @student.student_courses.count
+  end
+
+  test '過去の学期にはまだ入れられない' do
+    add(@english, @first, term: '1-前期')
+    assert_equal 0, @student.planned_courses.count
+  end
+
   test '一番下でない区分や、ほかの卒業要件の区分には入れられない' do
     add(@english, @language)
     assert_equal 0, @student.planned_courses.count

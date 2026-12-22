@@ -14,11 +14,12 @@
     <nav class="flex overflow-x-auto max-w-full space-x-1 bg-slate-100 p-1 rounded-xl border border-slate-200/60" aria-label="画面の切り替え">
       <%# 管理者は学生の機能を使わないので、管理者と学生で出すタブを分ける。
           出さないだけでは防げないので、アクセスの制御は Admin::BaseController と StudentOnly が行う %>
-      <% tabs = if Current.user&.admin?
-                  [[admin_requirement_sets_path, '卒業要件'], [admin_course_registrations_path, '講義データ登録'],
-                   [admin_users_path, 'ユーザー管理']]
-                else
-                  [[root_path, '卒業ダッシュボード'], [plan_path, '履修計画表'], [profile_path, 'マイページ']]
+      <% admin_tabs = [[admin_requirement_sets_path, '卒業要件'], [admin_course_registrations_path, '講義データ登録'],
+                       [admin_users_path, 'ユーザー管理']]
+         student_tabs = [[root_path, '卒業ダッシュボード'], [plan_path, '履修計画表'], [profile_path, 'マイページ']]
+         tabs = if !Current.user&.admin? then student_tabs
+                elsif Rails.configuration.x.show_all_screens then student_tabs + admin_tabs # 開発環境だけ両方出す
+                else admin_tabs
                 end %>
       <% tabs.each do |path, label| %>
         <%# 取り込みの確認画面は「講義データ登録」、卒業要件ごとの画面は「卒業要件」の中にいる扱いにする %>
