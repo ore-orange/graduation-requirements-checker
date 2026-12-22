@@ -35,7 +35,7 @@ module Admin
                                                         department_id: params[:department_id],
                                                         filename: File.basename(pdf.original_filename))
       redirect_to [:admin, upload], notice: 'PDFを読み取りました。内容をPDFと見比べて、行ごとに確認してください。', status: :see_other
-    rescue TimetableImport::PdfParser::Error => e
+    rescue TimetableImport::PdfLayout::Error => e
       redirect_to admin_course_registrations_path, alert: e.message, status: :see_other
     end
 

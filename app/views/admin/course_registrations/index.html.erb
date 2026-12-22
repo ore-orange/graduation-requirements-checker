@@ -17,7 +17,7 @@
     <%= form_with url: admin_timetable_uploads_path, multipart: true, class: 'space-y-5 p-6', data: { controller: 'dropzone', turbo: false } do |form| %>
       <h2 id="upload-heading" class="text-base font-bold text-slate-900">PDFから講義を追加する</h2>
       <p class="text-sm font-bold text-red-700">必ず、読み取った内容をPDFと見比べてください。</p>
-      <p class="text-sm font-bold text-red-700">現時点では、知能情報コースの授業時間配当表にのみ対応しています。</p>
+      <p class="text-sm font-bold text-red-700">現時点では、工学部（知能情報コース・工学共通科目・工学融合科目）の授業時間配当表に対応しています。</p>
 
       <div class="grid gap-4 sm:grid-cols-2" data-controller="dependent-select">
         <label class="block">

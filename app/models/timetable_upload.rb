@@ -22,9 +22,8 @@ class TimetableUpload < ApplicationRecord
   end
 
   def self.build_from_pdf(pdf_path, semester:, year:, department_id:, filename:)
-    xml = TimetableImport::PdfParser.extract_xml(pdf_path)
-    parsed = TimetableImport::PdfParser.new(xml, semester: semester).rows
-    raise TimetableImport::PdfParser::Error, 'PDFから科目の行を見つけられませんでした。授業時間配当表のPDFか確認してください。' if parsed.empty?
+    parsed = TimetableImport::TimetableRows.read(pdf_path, semester: semester)
+    raise TimetableImport::PdfLayout::Error, 'PDFから科目の行を見つけられませんでした。授業時間配当表のPDFか確認してください。' if parsed.empty?
 
     import = transaction do
       import = create!(semester: semester, year: year, department_id: department_id, source_filename: filename)
