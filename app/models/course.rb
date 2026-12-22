@@ -17,6 +17,8 @@ class Course < ApplicationRecord
 
   # 授業時間配当表から入った開講1件の行
   scope :offered, -> { where.not(lecture_code: nil) }
+  # 共通教育の配当表から入った講義。便覧由来の科目も学科が空なので、講義コードのあるものに限る。
+  scope :general_education, -> { offered.where(department_id: nil) }
 
   validates :name, presence: true
   validates :curriculum_key, uniqueness: true, allow_nil: true
@@ -34,6 +36,8 @@ class Course < ApplicationRecord
   validates :periods, format: { with: TimetableImport::Values::PERIOD_TEXT }, allow_nil: true
   validates :year, numericality: { only_integer: true, greater_than_or_equal_to: 1, less_than_or_equal_to: 9999 },
                    allow_nil: true
+
+  def general_education? = lecture_code.present? && department_id.nil?
 
   # 科目番号と科目名ごとの受講年次。同じ科目が何年度ぶんも取り込まれていれば、いちばん新しい年度の値を使う。
   # 学科を渡すと、その学科と学科の無い開講だけを見る。他学科の配当表の年次が混ざらないようにするため。

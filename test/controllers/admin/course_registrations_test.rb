@@ -93,7 +93,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     assert_select 'button', text: '講義を追加'
     assert_select 'dialog form input[type=file][accept="application/pdf"]'
     assert_select 'dialog', text: /必ず、読み取った内容をPDFと見比べてください/
-    assert_select 'dialog', text: /工学部（知能情報コース・工学共通科目・工学融合科目）の授業時間配当表に対応/
+    assert_select 'dialog', text: /工学部（知能情報コース・工学共通科目・工学融合科目）と共通教育（昼間）の授業時間配当表に対応/
   end
 
   test 'upload parses the pdf into unconfirmed rows without touching courses' do
@@ -312,6 +312,18 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     update_rows(upload, confirmed: upload.rows.to_a, changes: { upload.rows.first => {} })
     post commit_admin_timetable_upload_path(upload), env: ENV_LOCAL
     assert_nil Course.find_by!(lecture_code: '610000071').department_id
+  end
+
+  test '一覧は、共通教育の講義の学部・学科を「共通教育」と出し、共通教育だけにしぼりこめる' do
+    import_rows([offering_row(lecture_code: '610000072', name: '工学の講義')])
+    TimetableImport::Importer.new([offering_row(name: '大学英語')], year: 2026, department_id: nil).call(apply: true)
+
+    get admin_course_registrations_path(faculty_id: TimetableUpload::GENERAL_EDUCATION), env: ENV_LOCAL
+
+    assert_select 'form[method=get] select[name=faculty_id] option[selected]', text: '共通教育（学科なし）'
+    assert_select 'td', text: '大学英語'
+    assert_select 'td', text: '共通教育'
+    assert_select 'td', text: '工学の講義', count: 0
   end
 
   test '共通教育なのに学科が選ばれているときは取り込まない' do

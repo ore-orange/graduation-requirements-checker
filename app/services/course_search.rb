@@ -34,7 +34,12 @@ class CourseSearch
   private
 
   # 学部は departments を経由して絞る。学科と両方の指定があれば、両方を満たすものだけ。
+  # 共通教育は学科を持たないので、学科も指定されていれば0件になる。
   def narrow_by_organization(scope)
+    if conditions[:faculty_id] == TimetableUpload::GENERAL_EDUCATION
+      return conditions[:department_id] ? scope.none : scope.merge(Course.general_education)
+    end
+
     departments = Department.all
     departments = departments.where(faculty_id: conditions[:faculty_id]) if conditions[:faculty_id]
     departments = departments.where(id: conditions[:department_id]) if conditions[:department_id]

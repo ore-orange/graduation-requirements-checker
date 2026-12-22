@@ -17,7 +17,7 @@
     <%= form_with url: admin_timetable_uploads_path, multipart: true, class: 'space-y-5 p-6', data: { controller: 'dropzone', turbo: false } do |form| %>
       <h2 id="upload-heading" class="text-base font-bold text-slate-900">PDFから講義を追加する</h2>
       <p class="text-sm font-bold text-red-700">必ず、読み取った内容をPDFと見比べてください。</p>
-      <p class="text-sm font-bold text-red-700">現時点では、工学部（知能情報コース・工学共通科目・工学融合科目）の授業時間配当表に対応しています。</p>
+      <p class="text-sm font-bold text-red-700">現時点では、工学部（知能情報コース・工学共通科目・工学融合科目）と共通教育（昼間）の授業時間配当表に対応しています。</p>
 
       <div class="grid gap-4 sm:grid-cols-2" data-controller="dependent-select" data-dependent-select-none-label-value="学科なし">
         <label class="block">
@@ -29,9 +29,7 @@
         <label class="block">
           <span class="text-sm font-semibold text-slate-700">開講学部</span>
           <%# 共通教育を選ぶと、合う学科が無いので、開講学科は「学科なし」と出て選べなくなる(dependent-select) %>
-          <%= form.select :faculty_id,
-                          [['共通教育（学科なし）', TimetableUpload::GENERAL_EDUCATION]] +
-                          @faculties.map { |faculty| [faculty.name, faculty.id] },
+          <%= form.select :faculty_id, faculty_choices(@faculties),
                           { include_blank: '選んでください' },
                           class: 'mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1.5',
                           data: { dependent_select_target: 'parent', action: 'change->dependent-select#filter' } %>
@@ -114,7 +112,7 @@
               <tr>
                 <td class="py-2 pr-3"><%= course.year || '—' %></td>
                 <td class="pr-3"><%= course.semester || '—' %></td>
-                <td class="pr-3"><%= course.department ? "#{course.department.faculty.name} #{course.department.name}" : '—' %></td>
+                <td class="pr-3"><%= course_organization(course) %></td>
                 <td class="pr-3"><%= course.course_number %></td>
                 <td class="pr-3"><%= course.lecture_code %></td>
                 <td class="pr-3"><%= course.name %></td>
