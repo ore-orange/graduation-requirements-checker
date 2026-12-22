@@ -155,12 +155,11 @@ class BoxPlanTest < ActionDispatch::IntegrationTest
     assert_select '[data-assessment=total][data-status=satisfied]'
   end
 
-  test '便覧のJSONが無い年度の学生が、マイページを開くと、履修計画表へ移り、準備中と出す' do
+  test '便覧のJSONが無い年度の学生も、マイページを開け、公式資料の欄だけを出さない' do
     get profile_path
-    assert_redirected_to plan_path
-    follow_redirect!
     assert_response :success
-    assert_select '[role=status]', text: /準備中/
+    assert_select 'h2', text: '所属・カリキュラム基準'
+    assert_select '#sources', count: 0
   end
 
   test '上限を超えて講義を入れても止めず、算入されない単位を注意として出す' do
