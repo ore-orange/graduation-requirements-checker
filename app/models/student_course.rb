@@ -16,13 +16,16 @@ class StudentCourse < ApplicationRecord
     { enrollment_status: status, credits_earned: { 'completed' => credits, 'failed' => 0 }[status], grade: nil }
   end
 
-  def assessment_entry
+  # 卒業判定に渡す形。判定は便覧のキーで科目を見分けるので、科目番号で便覧を引いてキーに直す。
+  # 便覧に無い講義登録の科目は専門科目（自由）として渡す（Course#assessment_identity）。
+  def assessment_entry(courses_by_number = {})
     credits = case enrollment_status
               when 'completed' then credits_earned
               when 'registered', 'in_progress' then course.credits
               end
 
-    { key: course.curriculum_key, credits: credits, approved: approval_confirmed, name: course.name }
+    course.assessment_identity(courses_by_number).merge(credits: credits, approved: approval_confirmed,
+                                                        name: course.name)
   end
 end
 
