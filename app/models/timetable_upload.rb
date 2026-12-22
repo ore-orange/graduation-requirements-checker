@@ -4,7 +4,11 @@
 class TimetableUpload < ApplicationRecord
   has_many :rows, -> { order(:position) }, class_name: 'TimetableUploadRow', dependent: :destroy,
                                            inverse_of: :timetable_upload
-  belongs_to :department
+  # 共通教育の配当表は学科を持たない。学科の選び忘れは、取り込みの画面(コントローラ)で止める。
+  belongs_to :department, optional: true
+
+  # 取り込みの画面で、開講学部の代わりに選ぶ「共通教育」の値。学部の id とは重ならない。
+  GENERAL_EDUCATION = 'general_education'
 
   validates :semester, inclusion: { in: TimetableImport::Values::SEMESTERS }
 
@@ -22,9 +26,8 @@ class TimetableUpload < ApplicationRecord
   end
 
   def self.build_from_pdf(pdf_path, semester:, year:, department_id:, filename:)
-    xml = TimetableImport::PdfParser.extract_xml(pdf_path)
-    parsed = TimetableImport::PdfParser.new(xml, semester: semester).rows
-    raise TimetableImport::PdfParser::Error, 'PDFから科目の行を見つけられませんでした。授業時間配当表のPDFか確認してください。' if parsed.empty?
+    parsed = TimetableImport::TimetableRows.read(pdf_path, semester: semester)
+    raise TimetableImport::PdfLayout::Error, 'PDFから科目の行を見つけられませんでした。授業時間配当表のPDFか確認してください。' if parsed.empty?
 
     import = transaction do
       import = create!(semester: semester, year: year, department_id: department_id, source_filename: filename)
@@ -122,9 +125,10 @@ class TimetableUpload < ApplicationRecord
     rows.any? && unconfirmed_count.zero?
   end
 
-  # 「2026年度 工学部 工学科 前期」。何を取り込んでいるかを画面に出すため。
+  # 「2026年度 工学部 工学科 前期」「2026年度 共通教育 前期」。何を取り込んでいるかを画面に出すため。
   def classification_label
-    "#{year}年度 #{department.faculty.name} #{department.name} #{semester}"
+    organization = department ? "#{department.faculty.name} #{department.name}" : '共通教育'
+    "#{year}年度 #{organization} #{semester}"
   end
 
   # 取り込み前の件数・エラーの確認(DBは変更しない)
