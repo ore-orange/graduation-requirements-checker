@@ -18,6 +18,13 @@ class Student < ApplicationRecord
   # 作成時だけにするのは、後からカリキュラムのJSONを入れ替えても既存の学生を保存できなくしないため。
   validate :curriculum_must_exist, on: :create
 
+  # 事務の方が手作りした、この学生のコース・入学年度の卒業要件。無ければ nil(便覧のJSONで判定する)。
+  def requirement_set
+    return @requirement_set if defined?(@requirement_set)
+
+    @requirement_set = RequirementSet.find_by(program_id: program_id, admission_year: admission_year)
+  end
+
   # この学生に適用される卒業要件。JSONが壊れている場合は握りつぶさず、そのまま落とす。
   def curriculum
     raise SetupIncomplete, 'コースにカリキュラムが登録されていません。' if curriculum_slug.blank?
@@ -38,9 +45,10 @@ class Student < ApplicationRecord
 
   # カリキュラムを用意していないコースは、まだ年度を絞れないので素通しする。
   def curriculum_must_exist
-    return if program.blank? || curriculum_slug.blank? || admission_year.blank?
+    return if program.blank? || admission_year.blank?
     return unless admission_year.is_a?(Integer)
-    return if CurriculumRepository.available_years(curriculum: curriculum_slug).include?(admission_year)
+    return if curriculum_slug.blank? && program.requirement_sets.none?
+    return if program.available_years.include?(admission_year)
 
     errors.add(:admission_year, :no_curriculum)
   end

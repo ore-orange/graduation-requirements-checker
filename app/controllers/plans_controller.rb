@@ -1,10 +1,14 @@
 # frozen_string_literal: true
 
 # 履修計画表。講義登録された講義（courses）を検索して、どの学期にも追加できる。
+# 手作りの卒業要件がある学生には、行をその区分(箱)にした計画表を出す(BoxPlan)。
 class PlansController < ApplicationController
   include StudentWorkspace
+  include BoxPlan
 
   def show
+    return show_boxes if @requirement_set
+
     load_history
     load_plans
     @assessment = assess

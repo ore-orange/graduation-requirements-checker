@@ -1,0 +1,123 @@
+<% content_for :title, app_name %>
+<% content_for :full_bleed, true %>
+<%# 手作りの卒業要件がある学生のダッシュボード。見た目は dashboard/show と同じで、区分を卒業要件の区分(箱)にしている %>
+<%# 履修計画表に入れた講義をすべて数え、青い「+」で出す(取り終えたかどうかは、まだ分けない) %>
+<%
+  overall = @progress.overall
+  total = box_summary(overall)
+%>
+
+<div class="min-h-screen bg-slate-100 pb-16 font-sans text-slate-800">
+  <%= render 'shared/nav' %>
+
+  <main class="mx-auto max-w-5xl space-y-6 px-4 pt-8 sm:px-6 lg:px-8">
+    <%= render 'shared/flash' %>
+
+    <h2 class="sr-only">卒業ダッシュボード</h2>
+
+    <%# 卒業に必要な単位の合計 %>
+    <section aria-labelledby="total-heading"
+             class="grid gap-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:grid-cols-[minmax(0,15rem)_1fr] sm:p-6"
+             data-assessment="total" data-status="<%= total[:status] %>">
+      <div>
+        <h3 id="total-heading" class="text-xs font-semibold text-slate-500">卒業に必要な単位</h3>
+        <p class="mt-1 flex flex-wrap items-baseline gap-x-1.5" title="計画表に入れた講義 <%= credit_number(overall.credits) %> 単位">
+          <span class="text-4xl font-extrabold tracking-tight text-slate-900 tabular-nums">0</span>
+          <% if overall.credits.positive? %>
+            <span class="text-2xl font-bold text-sky-600 tabular-nums">+<%= credit_number(overall.credits) %></span>
+          <% end %>
+          <% if overall.required %>
+            <span class="text-sm font-medium text-slate-500">/ <%= overall.required %> 単位</span>
+          <% end %>
+        </p>
+      </div>
+
+      <div class="min-w-0 space-y-2 sm:border-l sm:border-slate-100 sm:pl-6">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <% status_badges(total).each do |label, klass| %>
+              <span class="demo-status <%= klass %>"><%= label %></span>
+            <% end %>
+          </div>
+          <p class="text-xs text-slate-500 tabular-nums">
+            計画表に入れた講義 <%= credit_number(overall.credits) %> 単位
+            <% unless overall.satisfied? %>／ あと <%= credit_number(overall.remaining) %> 単位<% end %>
+          </p>
+        </div>
+        <%= render 'dashboard/bar', summary: total, size: 'h-4' %>
+        <p class="text-xs text-slate-500">区分別の要件もあわせて確認してください。下の区分が1つでも足りなければ、上の区分も「不足」になります。</p>
+      </div>
+    </section>
+
+    <%# 区分別の卒業要件 %>
+    <section aria-labelledby="groups-heading" class="space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h3 id="groups-heading" class="text-base font-bold text-slate-900">区分別の卒業要件</h3>
+          <p class="text-xs text-slate-500">カードをクリックすると、内訳を確認できます。</p>
+        </div>
+        <ul class="flex flex-wrap items-center gap-3 text-xs text-slate-500">
+          <% [['bg-sky-400', '計画表に入れた講義'], ['bg-slate-200', '不足']].each do |color, label| %>
+            <li class="flex items-center gap-1.5"><span class="size-2 rounded-full <%= color %>" aria-hidden="true"></span><%= label %></li>
+          <% end %>
+        </ul>
+      </div>
+
+      <% @requirement_set.roots.each do |root| %>
+        <% result = @progress.for(root) %>
+        <% summary = box_summary(result) %>
+        <details class="group/card rounded-2xl border border-slate-200 bg-white shadow-xs transition hover:border-indigo-300 hover:shadow-md open:border-indigo-400 open:shadow-md open:ring-1 open:ring-indigo-300"
+                 data-box-card="<%= root.id %>" data-status="<%= summary[:status] %>">
+          <summary class="grid cursor-pointer list-none gap-4 p-5 sm:grid-cols-[minmax(0,15rem)_1fr] sm:gap-5 sm:p-6"
+                   aria-label="<%= root.name %>の内訳を開閉する">
+            <div>
+              <h4 class="text-xs font-semibold text-slate-500"><%= root.name %></h4>
+              <p class="mt-1 flex flex-wrap items-baseline gap-x-1.5">
+                <span class="text-3xl font-extrabold tracking-tight text-slate-900 tabular-nums">0</span>
+                <% if result.credits.positive? %>
+                  <span class="text-xl font-bold text-sky-600 tabular-nums">+<%= credit_number(result.credits) %></span>
+                <% end %>
+                <% if result.required %>
+                  <span class="text-sm font-medium text-slate-500">/ <%= result.required %> 単位</span>
+                <% end %>
+              </p>
+            </div>
+
+            <div class="min-w-0 space-y-2 sm:border-l sm:border-slate-100 sm:pl-6">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <% status_badges(summary).each do |label, klass| %>
+                    <span class="demo-status <%= klass %>"><%= label %></span>
+                  <% end %>
+                </div>
+                <div class="flex items-center gap-3">
+                  <p class="hidden text-xs text-slate-500 tabular-nums sm:block">
+                    計画表に入れた講義 <%= credit_number(result.credits) %> 単位
+                    <% unless result.satisfied? %>／ あと <%= credit_number(result.remaining) %> 単位<% end %>
+                  </p>
+                  <span class="flex size-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500 transition group-hover/card:bg-indigo-100 group-hover/card:text-indigo-600 group-open/card:bg-indigo-100 group-open/card:text-indigo-600">
+                    <svg class="size-4 transition-transform group-open/card:rotate-180" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                      <path d="M5.5 7.5 10 12l4.5-4.5H5.5Z" />
+                    </svg>
+                  </span>
+                </div>
+              </div>
+              <%= render 'dashboard/bar', summary: summary, size: 'h-3' %>
+            </div>
+          </summary>
+
+          <div class="px-5 pb-5 sm:px-6 sm:pb-6">
+            <%= render 'dashboard/box_rows', root: root %>
+          </div>
+        </details>
+      <% end %>
+    </section>
+
+    <p class="flex items-start gap-1.5 px-1 text-xs text-slate-500">
+      <svg class="mt-0.5 size-3.5 shrink-0 text-slate-400" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+        <path d="M10 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm1 12H9V9h2v5Zm0-6H9V6h2v2Z" />
+      </svg>
+      青い「+」は履修計画表に入れた講義の単位です。取り終えた講義と予定の講義は、まだ分けずに数えています。
+    </p>
+  </main>
+</div>

@@ -1,0 +1,10 @@
+<%# 計画表の見出しの帯(卒業要件全体と、一番上の区分)。区分名の列に名前と単位のバッジ、右側に判定を出す。
+    locals: name, result(RequirementProgress::Result), levels, rest_colspan, data %>
+<tr class="bg-slate-100/80 border-y border-slate-200 text-xs" <%= tag.attributes(data: local_assigns[:data]) %>>
+  <th colspan="<%= levels %>" class="py-2 px-3 border-r border-slate-200 text-left">
+    <div class="font-bold text-slate-800"><%= name %></div>
+    <%= render 'plans/credit_badge', **box_badge(result) %>
+    <%= box_uncounted_note(result) %>
+  </th>
+  <td colspan="<%= rest_colspan %>" class="py-2 px-3 text-[11px] font-semibold text-slate-600"><%= box_status_text(result) %></td>
+</tr>

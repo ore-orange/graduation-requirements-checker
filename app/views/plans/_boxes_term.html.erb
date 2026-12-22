@@ -1,0 +1,101 @@
+<%# 学期の画面の表。plans/term_table と同じ見た目で、行＝卒業要件の区分(箱)、列＝この学期の科目 %>
+<%
+  is_current_term = @term == @current_term
+  term_plans = @plans_by_term.fetch(@term, []).group_by(&:requirement_node_id)
+  overall = @progress.overall
+%>
+<div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden" data-term="<%= term_param(@term) %>">
+  <!-- 表示中の学期と、その学期の単位の内訳 -->
+  <div class="px-4 sm:px-6 py-4 border-b border-slate-100">
+    <h2 class="text-base font-bold text-slate-900">
+      <%= term_label(@term) %>（<%= @term_year %>年度）
+      <% if is_current_term %>
+        <span class="ml-1 align-middle text-[11px] font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full">現在</span>
+      <% end %>
+    </h2>
+    <p class="text-xs text-slate-500 mt-0.5" data-term-credits>
+      予定 <%= credit_number(term_credit[:planned]) %>単位
+    </p>
+  </div>
+
+  <!-- 区分バッジの凡例 -->
+  <p class="px-4 sm:px-6 py-2 border-b border-slate-100 text-[11px] text-slate-500" data-credit-legend>
+    区分の単位は全学期の合計です。計画表に入れた講義は、すべて
+    <span class="font-semibold text-slate-600">予定</span>として数えます。
+    <span class="font-semibold text-slate-600">必要</span>＝卒業に必要な単位。
+  </p>
+
+  <% groups = box_plan_groups(@requirement_set) %>
+  <% levels = box_plan_levels(groups) %>
+  <div class="overflow-x-auto">
+    <table class="w-full border-collapse text-left table-fixed" style="min-width: <%= box_plan_left_rem(levels) + 24 %>rem">
+      <colgroup>
+        <%= box_plan_cols(levels) %>
+        <col>
+      </colgroup>
+      <thead>
+        <tr class="bg-slate-50/90 border-b border-slate-200 text-xs font-bold text-slate-600">
+          <th colspan="<%= levels %>" class="py-3.5 px-3 border-r border-slate-200">卒業要件区分</th>
+          <th class="py-3.5 px-3">この学期の科目</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-200 text-xs">
+        <%= render 'plans/box_band', name: '卒業要件', result: overall,
+                                     levels: levels, rest_colspan: 1, data: { box_overall: true } %>
+
+        <% groups.each do |group| %>
+          <% if group.band %>
+            <%= render 'plans/box_band', name: group.band.name, result: @progress.for(group.band), levels: levels, rest_colspan: 1,
+                                         data: { box_group: group.band.id } %>
+          <% end %>
+          <% group.rows.each do |row| %>
+            <% node = row.node %>
+            <% cell_plans = term_plans.fetch(node.id, []) %>
+            <tr id="<%= dom_id(node, :plan) %>" class="scroll-mt-24" data-box-row="<%= node.id %>">
+              <%= render 'plans/box_left_cells', row: row, levels: levels %>
+              <td class="p-2.5 align-top">
+                <% if cell_plans.any? || @term_open %>
+                  <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    <% cell_plans.each do |plan| %>
+                      <%= render 'plans/course_card', record: plan, phase: :future %>
+                    <% end %>
+                    <% if @term_open && @add_node != node %>
+                      <%= link_to '＋ 科目を追加', plan_path(term: term_param(@term), add_node: node.id, anchor: dom_id(node, :plan)),
+                                  aria: { label: "#{node.name}の科目を#{term_label(@term)}に追加" },
+                                  class: 'min-h-14 flex items-center justify-center rounded-lg border border-dashed border-slate-300 text-xs font-medium text-slate-500 hover:border-indigo-300 hover:bg-indigo-50/40 hover:text-indigo-600 transition cursor-pointer' %>
+                    <% end %>
+                  </div>
+                <% else %>
+                  <div class="text-slate-300 py-2">—</div>
+                <% end %>
+                <% if @add_node == node %>
+                  <%= render 'plans/box_add_form', node: node %>
+                <% end %>
+              </td>
+            </tr>
+          <% end %>
+        <% end %>
+
+        <% unboxed = @plans_by_term.fetch(@term, []).reject(&:requirement_node_id) %>
+        <% if unboxed.any? %>
+          <tr class="bg-slate-100/80 border-y border-slate-200">
+            <td colspan="<%= levels + 1 %>" class="py-2 px-4 font-bold text-slate-700 text-xs">その他・卒業算入対象外</td>
+          </tr>
+          <tr class="align-top" data-box-row="unboxed">
+            <th colspan="<%= levels %>" class="p-3.5 border-r border-slate-200 bg-slate-50/30">
+              <div class="font-bold text-slate-700 text-sm" id="unboxed-heading">区分に入っていない講義</div>
+              <p class="mt-1 text-[11px] text-slate-400 font-normal">区分が消された講義など。判定には数えません。削除して入れ直してください。</p>
+            </th>
+            <td class="p-2.5">
+              <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                <% unboxed.each do |plan| %>
+                  <%= render 'plans/course_card', record: plan, phase: :future %>
+                <% end %>
+              </div>
+            </td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+</div>

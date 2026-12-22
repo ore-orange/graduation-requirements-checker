@@ -35,10 +35,26 @@ module StudentWorkspace
     # 初回ログインの人。コースと入学年度を聞いてから本来の画面へ戻す。
     return redirect_to new_student_path if @student.nil?
 
-    @curriculum = @student.curriculum
+    # 手作りの卒業要件があれば、履修計画表はその区分(箱)で出す。便覧のJSONは無くてもよい。
+    @requirement_set = @student.requirement_set
+    @curriculum = @requirement_set ? optional_curriculum : @student.curriculum
     # 番号の無い便覧の科目は入れない。入れると、番号の無い講義がすべてその科目とみなされる
-    @courses_by_number = @curriculum.fetch('courses').select { |course| course['number'].present? }
-                                    .index_by { |course| course['number'] }
+    @courses_by_number = (@curriculum ? @curriculum.fetch('courses') : []).select { |course| course['number'].present? }
+                                                                          .index_by { |course| course['number'] }
+  end
+
+  def optional_curriculum
+    @student.curriculum
+  rescue SetupIncomplete
+    nil
+  end
+
+  # 便覧のJSONで判定する画面(ダッシュボードなど)。手作りの卒業要件だけの学生には、まだ出せないので、
+  # 使える履修計画表へ移す。ログイン直後もトップ(ダッシュボード)に来るので、行き止まりにしない。
+  def require_json_curriculum
+    return if @curriculum
+
+    redirect_to plan_path, notice: 'この入学年度の卒業ダッシュボードは準備中です。履修計画表で、講義を卒業要件の区分に入れられます。'
   end
 
   # 学期（前期・後期）ごとの、計画表で選べる講義。講義登録された講義から作り、科目名・単位などもそこから取る。
@@ -120,6 +136,9 @@ module StudentWorkspace
   end
 
   def term_year(term) = @student.admission_year + term[:grade] - 1
+
+  # 箱の計画表(BoxPlan)で予定を追加できるのは、今の学期とそれ以降。
+  def term_open?(term) = term_phase(term) != :past
 
   # 今の学期から見た時期。選べる状態と、画面に出す状態の名前がこれで決まる。
   def term_phase(term)
