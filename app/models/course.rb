@@ -7,7 +7,6 @@
 class Course < ApplicationRecord
   SEMESTERS = TimetableImport::Values::SEMESTERS
   REQUIREMENT_TYPES = TimetableImport::Values::REQUIREMENT_TYPES
-  WEEKDAYS = TimetableImport::Values::WEEKDAYS
 
   has_many :student_courses, dependent: :restrict_with_error
   has_many :students, through: :student_courses
@@ -30,7 +29,9 @@ class Course < ApplicationRecord
   validates :lecture_code, presence: true, if: -> { semester.present? }
   validates :lecture_code, uniqueness: { scope: %i[year semester] }, allow_nil: true
   validates :requirement_type, inclusion: { in: REQUIREMENT_TYPES }, allow_nil: true
-  validates :weekday, inclusion: { in: WEEKDAYS }, allow_nil: true
+  # 曜日・時限は、配当表の書き方のまま文字で持つ(「月/木」「3/4－前半」「その他」など)。
+  validates :weekday, format: { with: TimetableImport::Values::WEEKDAY_TEXT }, allow_nil: true
+  validates :periods, format: { with: TimetableImport::Values::PERIOD_TEXT }, allow_nil: true
   validates :year, numericality: { only_integer: true, greater_than_or_equal_to: 1, less_than_or_equal_to: 9999 },
                    allow_nil: true
 

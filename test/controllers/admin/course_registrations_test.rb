@@ -320,10 +320,12 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
 
     get admin_timetable_upload_path(upload), env: ENV_LOCAL
 
-    %w[requirement_type grade_text weekday term_type].each do |field|
+    %w[requirement_type grade_text term_type].each do |field|
       assert_select "select[name='rows[#{row.id}][#{field}]']"
     end
-    assert_select "[data-controller=combobox] input[name='rows[#{row.id}][period_text]']"
+    %w[weekday period_text].each do |field|
+      assert_select "[data-controller=combobox] input[name='rows[#{row.id}][#{field}]']"
+    end
     assert_select '[data-controller=combobox] li[data-value="3・4・5"]'
     assert_select "input[type=number][name='rows[#{row.id}][credits]']"
     assert_select 'button', text: '保存する', count: 1
@@ -402,7 +404,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     assert_select '[role=alert][data-controller=toast]', text: /確認済みにできない行が1行/
     assert_select '[role=alert][data-toast-auto-dismiss-value]', 0
     assert_select "tbody#row-#{row.id}.bg-red-50"
-    assert_select "tbody#row-#{row.id} td", text: /時限は「2・3」のように/
+    assert_select "tbody#row-#{row.id} td", text: /時限は「2」「3・4」/
   end
 
   test 'the period can be set freely, including a run of three that is not among the suggestions' do
@@ -415,7 +417,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     assert_predicate row, :confirmed
 
     post commit_admin_timetable_upload_path(upload), env: ENV_LOCAL
-    assert_equal [3, 4, 5], Course.find_by!(lecture_code: '610000071').periods
+    assert_equal '3・4・5', Course.find_by!(lecture_code: '610000071').periods
   end
 
   test 'a course number typed in full width is saved in half width' do
@@ -577,7 +579,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
       post commit_admin_timetable_upload_path(upload), env: ENV_LOCAL
     end
     course = Course.find_by!(lecture_code: '610000099')
-    assert_equal [[3, 4, 5], '木', '読み落とした科目'], [course.periods, course.weekday, course.name]
+    assert_equal ['3・4・5', '木', '読み落とした科目'], [course.periods, course.weekday, course.name]
   end
 
   test 'a row id from another upload is not deleted' do

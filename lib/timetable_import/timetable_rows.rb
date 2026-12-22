@@ -97,13 +97,13 @@ module TimetableImport
     # 罫線のマスごとに読むので、空なのはマスが空のとき。空のまま保存する(Course も空を許す)。
     def requirement_known?(text) = text.empty? || Values::REQUIREMENT_TYPES.include?(text)
 
-    # 集中講義は曜日・時限が無くてよい。
+    # 集中講義は曜日・時限が無くてよい。週2回の「月/木」や「3/4－前半」は、配当表の書き方のまま受け付ける。
     def schedule_reasons(row)
       return [] if row['開講区分'] == '集中'
 
       reasons = []
-      reasons << '曜日が不明' unless Values::WEEKDAYS.include?(row['曜日'])
-      reasons << '時限が不明' unless row['時限'].match?(Values::DIGIT_LIST)
+      reasons << '曜日が不明' unless row['曜日'].match?(Values::WEEKDAY_TEXT)
+      reasons << '時限が不明' unless row['時限'].match?(Values::PERIOD_TEXT)
       reasons
     end
   end
