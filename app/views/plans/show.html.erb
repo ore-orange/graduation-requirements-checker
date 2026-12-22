@@ -88,16 +88,6 @@
 </div>
 
 <script>
-  function toggleTranscriptImportBox() {
-    const box = document.getElementById('transcript-import-box');
-    const trigger = document.getElementById('transcript-import-trigger');
-    if (!box || !trigger) return;
-
-    const willOpen = box.classList.contains('hidden');
-    box.classList.toggle('hidden', !willOpen);
-    trigger.setAttribute('aria-expanded', String(willOpen));
-  }
-
   function toggleRowAddBox(rowId) {
     const box = document.getElementById('add-box-' + rowId);
     const trigger = document.getElementById('add-trigger-' + rowId);

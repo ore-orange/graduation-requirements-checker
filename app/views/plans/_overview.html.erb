@@ -26,10 +26,10 @@
       </p>
       <p class="text-[11px] text-slate-400 mt-1">列の見出しを押すと、その学期の画面に移ります。</p>
     </div>
-    <%# 履修時間割表の読み取りへのボタン、成績表の読み取りのボタン、検索パネルを開くボタン。検索パネルのボタンは閉じているときだけ出す（plans/_catalogue_toggle） %>
+    <%# 履修時間割表と成績表の読み取りへのボタン、検索パネルを開くボタン。検索パネルのボタンは閉じているときだけ出す（plans/_catalogue_toggle） %>
     <div class="shrink-0 flex flex-wrap justify-end gap-2">
       <%= render 'plans/enrollment_import_link' %>
-      <%= render 'plans/transcript_import_box', pane_button_class: 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-semibold transition' %>
+      <%= render 'plans/transcript_import_link' %>
       <% unless @catalogue_open %><%= render 'plans/catalogue_toggle' %><% end %>
     </div>
   </div>

@@ -32,8 +32,10 @@ Rails.application.routes.draw do
   resources :plan_courses, only: %i[create update destroy], path: 'plan/courses'
   resources :plan_enrollments, only: %i[update destroy], path: 'plan/enrollments'
 
-  # 成績表PDFから修得単位を取り込む。結果は POST の応答として描く
-  resource :transcript_import, only: :create
+  # 成績表PDFを読み取り、修得済みの科目として登録する。new が読み取り画面、create が確認画面、register が保存
+  resource :transcript_import, only: %i[new create show], path: 'plan/transcript_import' do
+    post :register
+  end
 
   # 履修時間割表PDFを読み取り、履修中の科目として登録する。new が読み取り画面、create が確認画面、register が保存
   resource :enrollment_import, only: %i[new create show], path: 'plan/enrollment_import' do

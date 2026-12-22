@@ -1,11 +1,12 @@
 import { Controller } from "@hotwired/stimulus"
 
-// 履修時間割表の確認画面の全体。件数と単位の合計を出し、登録してよいかを確かめる。
+// 履修時間割表と成績表の確認画面の全体。件数と単位の合計を出し、登録してよいかを確かめる。
 // 1科目ごとの動きは enrollment_row_controller.js。
 export default class extends Controller {
   static targets = ["summary", "error", "list", "template", "addButton"]
   // 足す行の番号。rows[番号][...] の形で送るので、ほかの行とかぶらないようにする
-  static values = { nextIndex: Number }
+  // allowUndecided は、科目が決まっていない行を残したまま登録してよいか（成績表だけ。残した行は登録されない）
+  static values = { nextIndex: Number, allowUndecided: Boolean }
 
   // 「科目を足す」を押したとき。科目を選ぶ欄の出た行を、一覧の最後に増やす
   add() {
@@ -39,8 +40,8 @@ export default class extends Controller {
 
     if (editing && !editing.decidedValue && editing.addedValue) this.stop(event, "足す科目が選ばれていません。科目を選ぶか、キャンセルしてください。")
     else if (editing) this.stop(event, `${editing.nameTarget.textContent}が変更中です。科目を選ぶか、キャンセルしてください。`)
-    else if (undecided) this.stop(event, `${undecided.nameTarget.textContent}の科目が決まっていません。科目を選ぶか、削除してください。`)
-    else if (rows.length === 0) this.stop(event, "登録する科目がありません。")
+    else if (undecided && !this.allowUndecidedValue) this.stop(event, `${undecided.nameTarget.textContent}の科目が決まっていません。科目を選ぶか、削除してください。`)
+    else if (!rows.some((row) => row.decidedValue)) this.stop(event, "登録する科目がありません。")
   }
 
   stop(event, message) {
