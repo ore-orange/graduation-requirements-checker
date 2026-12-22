@@ -1,12 +1,14 @@
 <%# 学期の画面の表。plans/term_table と同じ見た目で、行＝卒業要件の区分(箱)、列＝この学期の科目 %>
 <%
   is_current_term = @term == @current_term
-  term_plans = @plans_by_term.fetch(@term, []).group_by(&:requirement_node_id)
+  term_records = @enrollments_by_term.fetch(@term, []) + @plans_by_term.fetch(@term, [])
+  records_by_node = term_records.group_by(&:requirement_node_id)
   overall = @progress.overall
 %>
 <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden" data-term="<%= term_param(@term) %>">
   <!-- 表示中の学期と、その学期の単位の内訳 -->
-  <div class="px-4 sm:px-6 py-4 border-b border-slate-100">
+  <div class="px-4 sm:px-6 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+    <div>
     <h2 class="text-base font-bold text-slate-900">
       <%= term_label(@term) %>（<%= @term_year %>年度）
       <% if is_current_term %>
@@ -14,14 +16,20 @@
       <% end %>
     </h2>
     <p class="text-xs text-slate-500 mt-0.5" data-term-credits>
-      予定 <%= credit_number(term_credit[:planned]) %>単位
+      <%= render 'plans/box_term_credits', credit: term_credit %>
     </p>
+    </div>
+    <div class="shrink-0 flex flex-wrap gap-2">
+      <%= render 'plans/enrollment_import_link' %>
+      <%= render 'plans/transcript_import_link' %>
+    </div>
   </div>
 
   <!-- 区分バッジの凡例 -->
   <p class="px-4 sm:px-6 py-2 border-b border-slate-100 text-[11px] text-slate-500" data-credit-legend>
-    区分の単位は全学期の合計です。計画表に入れた講義は、すべて
-    <span class="font-semibold text-slate-600">予定</span>として数えます。
+    区分の単位は全学期の合計です。
+    <span class="font-semibold text-slate-600">修得</span>＝修得済み。
+    <span class="font-semibold text-slate-600">予定</span>＝履修中と今後の予定。
     <span class="font-semibold text-slate-600">必要</span>＝卒業に必要な単位。
   </p>
 
@@ -50,14 +58,14 @@
           <% end %>
           <% group.rows.each do |row| %>
             <% node = row.node %>
-            <% cell_plans = term_plans.fetch(node.id, []) %>
+            <% cell_records = records_by_node.fetch(node.id, []) %>
             <tr id="<%= dom_id(node, :plan) %>" class="scroll-mt-24" data-box-row="<%= node.id %>">
               <%= render 'plans/box_left_cells', row: row, levels: levels %>
               <td class="p-2.5 align-top">
-                <% if cell_plans.any? || @term_open %>
+                <% if cell_records.any? || @term_open %>
                   <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                    <% cell_plans.each do |plan| %>
-                      <%= render 'plans/course_card', record: plan, phase: :future %>
+                    <% cell_records.each do |record| %>
+                      <%= render 'plans/course_card', record: record, phase: record.is_a?(PlannedCourse) ? :future : term_phase(@term) %>
                     <% end %>
                     <% if @term_open && @add_node != node %>
                       <%= link_to '＋ 科目を追加', plan_path(term: term_param(@term), add_node: node.id, anchor: dom_id(node, :plan)),
@@ -76,7 +84,7 @@
           <% end %>
         <% end %>
 
-        <% unboxed = @plans_by_term.fetch(@term, []).reject(&:requirement_node_id) %>
+        <% unboxed = term_records.reject(&:requirement_node_id) %>
         <% if unboxed.any? %>
           <tr class="bg-slate-100/80 border-y border-slate-200">
             <td colspan="<%= levels + 1 %>" class="py-2 px-4 font-bold text-slate-700 text-xs">その他・卒業算入対象外</td>
@@ -84,12 +92,12 @@
           <tr class="align-top" data-box-row="unboxed">
             <th colspan="<%= levels %>" class="p-3.5 border-r border-slate-200 bg-slate-50/30">
               <div class="font-bold text-slate-700 text-sm" id="unboxed-heading">区分に入っていない講義</div>
-              <p class="mt-1 text-[11px] text-slate-400 font-normal">区分が消された講義など。判定には数えません。削除して入れ直してください。</p>
+              <p class="mt-1 text-[11px] text-slate-400 font-normal">区分を選んでいない講義や、区分が消された講義。判定には数えません。削除して入れ直すか、PDFを読み取り直して区分を選んでください。</p>
             </th>
             <td class="p-2.5">
               <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                <% unboxed.each do |plan| %>
-                  <%= render 'plans/course_card', record: plan, phase: :future %>
+                <% unboxed.each do |record| %>
+                  <%= render 'plans/course_card', record: record, phase: record.is_a?(PlannedCourse) ? :future : term_phase(@term) %>
                 <% end %>
               </div>
             </td>

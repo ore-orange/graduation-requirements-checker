@@ -1,0 +1,4 @@
+<%# locals: (credit:) -%>
+<%# 単位の内訳。修得と履修中は、あるときだけ出す %>
+<% parts = [['修得', credit[:earned]], ['履修中', credit[:current]]].reject { |_, value| value.zero? } + [['予定', credit[:planned]]] %>
+<%= parts.map { |label, value| "#{label} #{credit_number(value)}単位" }.join(' ・ ') %>

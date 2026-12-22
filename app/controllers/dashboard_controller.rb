@@ -21,7 +21,7 @@ class DashboardController < ApplicationController
 
   def show_boxes
     load_plans
-    @progress = RequirementProgress.from_plans(@requirement_set, @plans)
+    @progress = RequirementProgress.from_records(@requirement_set, enrollments: enrollments, plans: @plans)
     render :boxes
   end
 end

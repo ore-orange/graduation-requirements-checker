@@ -11,8 +11,10 @@ class TranscriptRegistration
   # 同じ学期にあれば修得済みに直してよい履修状況
   UPDATABLE_STATUSES = %w[completed registered in_progress].freeze
 
-  # course は講義、credits は登録する単位（分からなければ nil）
-  Item = Data.define(:course, :year, :semester, :credits)
+  # course は講義、credits は登録する単位（分からなければ nil）、requirement_node_id は卒業要件の区分（選ばなければ nil）
+  Item = Data.define(:course, :year, :semester, :credits, :requirement_node_id) do
+    def initialize(requirement_node_id: nil, **) = super
+  end
   # registered は新しく登録した件数、updated は修得済みに直した件数、
   # removed は消した件数（別の学期の修得済みと、同じ学期に重なっていた記録）
   Result = Data.define(:registered, :updated, :removed)
@@ -48,7 +50,8 @@ class TranscriptRegistration
       enrollment = @student.student_courses.new(academic_year: item.year, semester: item.semester)
       @registered += 1
     end
-    enrollment.assign_attributes(course: item.course, enrollment_status: 'completed', credits_earned: item.credits)
+    enrollment.assign_attributes(course: item.course, enrollment_status: 'completed', credits_earned: item.credits,
+                                 requirement_node_id: item.requirement_node_id)
     @updated += 1 if enrollment.persisted? && enrollment.changed?
     enrollment.save!
     enrollment.id
