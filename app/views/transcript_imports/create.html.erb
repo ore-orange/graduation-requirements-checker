@@ -1,7 +1,6 @@
 <% content_for :title, "読み取った内容の確認 | #{app_name}" %>
 <%
-  ready_credits = @rows.uniq { |row| row.course.course_number }.sum { |row| row.credits.to_f }
-  ready_count = @rows.uniq { |row| row.course.course_number }.size
+  ready = @rows.select(&:decided?).uniq { |row| row.course.course_number }
 %>
 <div class="mx-auto max-w-3xl space-y-6">
   <header>
@@ -16,18 +15,26 @@
   <%# 「完了」で送る。保存のあとは計画表にリダイレクトするので、Turbo のままでよい %>
   <%= form_with url: register_transcript_import_path, class: 'space-y-6', autocomplete: 'off',
                 data: { controller: 'enrollment-form', enrollment_form_next_index_value: @rows.size,
+                        enrollment_form_allow_undecided_value: true,
                         action: 'submit->enrollment-form#check enrollment-row:changed->enrollment-form#update ' \
                                 'enrollment-row:discard->enrollment-form#discard' } do |form| %>
     <section class="demo-panel space-y-4" aria-labelledby="courses-heading">
       <div class="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="courses-heading" class="text-xl font-bold text-slate-900">修得済みとして登録する科目</h2>
-        <p class="text-sm text-slate-600" data-enrollment-form-target="summary"><%= ready_count %>件・<%= credit_number(ready_credits) %>単位</p>
+        <p class="text-sm text-slate-600" data-enrollment-form-target="summary"><%= ready.size %>件・<%= credit_number(ready.sum { |row| row.credits.to_f }) %>単位</p>
       </div>
 
-      <%# 登録できない行（不可・講義登録された講義に結べなかった行など）は出さない。出さなかった行があることだけ知らせる %>
+      <%# 科目が決まっていない行は、残したままでも「完了」できる。登録されないことを先に知らせておく %>
+      <% unless @rows.all?(&:decided?) %>
+        <p data-undecided-rows class="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          科目が決まっていない行があります。「科目を選ぶ」で選ばなければ、その科目は登録されません。
+        </p>
+      <% end %>
+
+      <%# 不可・単位が合わない・読み取れなかった行などは出さない。出さなかった行があることだけ知らせる %>
       <% if @hidden %>
         <p data-hidden-rows class="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
-          不可の科目と、読み取れなかった科目は表示していません。足りない科目があれば「科目を足す」から足せます。
+          不可の科目や、単位が合わない科目、読み取れなかった科目などは表示していません。足りない科目があれば「科目を足す」から足せます。
         </p>
       <% end %>
 

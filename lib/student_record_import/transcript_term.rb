@@ -2,7 +2,8 @@
 
 module StudentRecordImport
   # 成績表の1学期（年度・学期）ぶんの講義。その年度・学期に講義登録された講義を、科目番号で引く。
-  # 成績表には講義コードが無いので、同じ学期に同じ科目番号の講義が複数あれば（クラス分けなど）、どれか決められないとして除く。
+  # 成績表には講義コードが無いので、同じ学期に同じ科目番号の講義が複数あれば（クラス分けなど）、番号や名前では決めない。
+  # そのときは lectures で全部を返し、学生に確認画面で選んでもらう（選んだ講義は ID で送られる）。
   # 単位と科目名の正本は、便覧にある科目は便覧、便覧に無い科目（専門科目（自由）として数える）は講義登録の講義。
   class TranscriptTerm
     attr_reader :year, :semester
@@ -15,10 +16,8 @@ module StudentRecordImport
       index_lectures
     end
 
-    # その学期の、その科目番号の講義。講義登録されていないか、複数あって決められなければ nil
-    def lecture(number) = @lectures[number]
-
-    def ambiguous?(number) = @ambiguous.include?(number)
+    # その学期の、その科目番号の講義すべて。講義登録されていなければ空
+    def lectures(number) = @by_number.fetch(number, [])
 
     # 単位と科目名を突き合わせる相手。{ label: '便覧' / '講義登録', credits:, name: }
     def master(course)
@@ -41,18 +40,17 @@ module StudentRecordImport
       by_choice || @lectures[text] || (@lectures[numbers.first] if numbers.one?)
     end
 
-    # 送られてきた講義IDが、この学期の候補ならその講義。そうでなければ nil
+    # 送られてきた講義IDが、この学期の講義ならその講義。そうでなければ nil
     def course_for_id(id)
-      @lectures.values.find { |course| course.id.to_s == id.to_s } if id.present?
+      @by_number.values.flatten.find { |course| course.id.to_s == id.to_s } if id.present?
     end
 
     private
 
-    # その学期の講義を科目番号ごとにまとめる。1件だけの番号は引けるように、複数ある番号は決められないものとして覚える
+    # その学期の講義を科目番号ごとにまとめる。番号や名前から引けるのは、1件だけの番号の講義
     def index_lectures
-      single, many = lectures_by_number.partition { |_number, group| group.one? }
-      @ambiguous = many.to_set(&:first)
-      @lectures = single.to_h { |number, group| [number, group.first] }
+      @by_number = lectures_by_number
+      @lectures = @by_number.select { |_number, group| group.one? }.transform_values(&:first)
       @numbers_by_name = @lectures.values.group_by { |course| normalize(course.name) }
                                   .transform_values { |courses| courses.map(&:course_number) }
     end

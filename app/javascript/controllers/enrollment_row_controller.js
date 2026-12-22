@@ -8,9 +8,10 @@ import { Controller } from "@hotwired/stimulus"
 // added は「科目を足す」で足した行。はじめから選ぶ欄を出し、キャンセル・削除で行ごと消す（消すのは enrollment_form_controller.js）。
 // 成績表の確認画面（transcript_imports/_row）でも使う。成績表は学期をまたぐので、足す行では学期も選ぶ（termField）。
 // 学期を変えると、科目の候補（datalist）がその学期のものに替わる。
+// undecided は、科目を決めずに残した行だけで送る印。成績表では決まっていない行を残したまま「完了」できる。
 export default class extends Controller {
   static targets = ["show", "edit", "removed", "name", "note", "credits", "field", "error",
-                    "changeButton", "restoreButton", "register", "courseId", "courseText", "termField", "termLabel"]
+                    "changeButton", "restoreButton", "register", "undecided", "courseId", "courseText", "termField", "termLabel"]
   static values = { mode: { type: String, default: "show" }, decided: Boolean, credits: Number, added: Boolean }
 
   connect() {
@@ -128,6 +129,7 @@ export default class extends Controller {
     this.nameTarget.classList.toggle("text-slate-900", mode !== "removed")
     // disabled の欄は送られないので、この科目は登録されない
     this.registerTarget.disabled = mode === "removed" || !this.decidedValue
+    if (this.hasUndecidedTarget) this.undecidedTarget.disabled = mode === "removed" || this.decidedValue
     this.dispatch("changed")
   }
 

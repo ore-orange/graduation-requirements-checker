@@ -2,10 +2,12 @@
 
 # 成績表のPDFを読み取り、修得した科目を履修記録として登録する。流れは履修時間割表の読み取り（EnrollmentImportsController）と同じ。
 #   new      … PDFを選ぶ画面
-#   create   … PDFを読み取り、登録できる科目を確認画面に出す（ここではまだ保存しない）
+#   create   … PDFを読み取り、修得した科目を確認画面に出す（ここではまだ保存しない）
 #   show     … 確認画面を再読み込みしたとき。読み取った内容は残していないので、PDFを選ぶ画面にもどす
 #   register … 確認画面に残した科目を「完了」で保存して、計画表の一覧にもどる
-# 確認画面には登録できる科目だけを出す。不可の科目や、講義登録された講義に結べなかった科目は出さない。
+# 講義登録された科目に見つからない行と、同じ番号の講義が複数ある行は、履修時間割表と同じく科目を選んでもらう。
+# 成績表は全学期ぶんあって行が多いので、選ばずに残した行があっても「完了」でき、その行は登録しない。
+# 不可の科目や、単位が合わない科目、読み取れなかった行は出さない。
 # PDFは保存しない。送られたPDFはリクエストの間だけ一時ファイルとしてあり、終われば消える。
 class TranscriptImportsController < ApplicationController
   include StudentWorkspace
@@ -47,7 +49,9 @@ class TranscriptImportsController < ApplicationController
     return back_to_upload('選んだ科目が講義登録された科目に見つからなかったため、登録しませんでした。') if items.empty?
 
     result = TranscriptRegistration.new(student: @student, items: items).call
-    redirect_to plan_path(view: 'all'), status: :see_other, notice: registered_message(result, chosen.count(nil))
+    undecided = submitted_rows.count { |row| row[:undecided] == '1' }
+    redirect_to plan_path(view: 'all'), status: :see_other,
+                                        notice: registered_message(result, chosen.count(nil), undecided)
   rescue ActiveRecord::RecordInvalid
     back_to_upload(SAVE_FAILED_MESSAGE)
   end
@@ -65,8 +69,8 @@ class TranscriptImportsController < ApplicationController
     'PDFファイルを選んでください。' unless File.binread(pdf.path, 5) == '%PDF-'
   end
 
-  # 確認画面に出すもの。@rows は登録できる行のうち、選べる学期のもの。
-  # @hidden は出さない行（不可・読み取れなかった行など）があるか。理由は学生には見せない
+  # 確認画面に出すもの。@rows は、科目が決まった行と、学生に選んでもらう行のうち、選べる学期のもの。
+  # @hidden は出さない行（不可・単位が合わない行・読み取れなかった行など）があるか。行ごとの理由は学生には見せない
   def load_confirmation(parser)
     matched = StudentRecordImport::TranscriptMatcher.new(parser.entries, curriculum: @curriculum,
                                                                          unreadable: parser.unreadable).call
@@ -108,21 +112,23 @@ class TranscriptImportsController < ApplicationController
     credits if CREDITS_RANGE.cover?(credits)
   end
 
-  # rows[行番号][register / term / course_id / course_text / credits] の形で送られる。削除した行は register が送られない
+  # rows[行番号][register / undecided / term / course_id / course_text / credits] の形で送られる。
+  # 科目が決まっている行は register、決まっていない行は undecided が付く。削除した行にはどちらも付かない
   def submitted_rows
     raw = params[:rows]
     return [] unless raw.respond_to?(:each_pair)
 
     raw.each_pair.filter_map do |_, row|
-      row.permit(:register, :term, :course_id, :course_text, :credits) if row.respond_to?(:permit)
+      row.permit(:register, :undecided, :term, :course_id, :course_text, :credits) if row.respond_to?(:permit)
     end
   end
 
-  def registered_message(result, unknown)
+  def registered_message(result, unknown, undecided)
     message = "成績表から修得済みの科目を#{result.registered}件登録しました。"
     message += "#{result.updated}件は修得済みに更新しました。" if result.updated.positive?
     message += "同じ科目の重なっていた記録#{result.removed}件を削除しました。" if result.removed.positive?
     message += "#{unknown}件は科目が分からなかったため、登録しませんでした。" if unknown.positive?
+    message += "#{undecided}件は科目が決まっていなかったため、登録しませんでした。" if undecided.positive?
     message
   end
 end

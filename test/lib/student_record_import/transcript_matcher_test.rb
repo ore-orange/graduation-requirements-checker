@@ -75,8 +75,14 @@ module StudentRecordImport
       assert_equal '評価を読み取れませんでした', match([row(number: '知能203', grade: nil)]).skipped.sole[:reason]
     end
 
-    test 'leaves out a number the curriculum does not hold and no lecture is registered for' do
-      assert_equal '便覧になく、講義登録もされていない科目番号です', match([row(number: '他大999')]).skipped.sole[:reason]
+    # 講義登録されていない科目は、学生が選び直すか削除できるように、登録する科目の無い行として返す
+    test 'returns a number no lecture is registered for as not found' do
+      result = match([row(number: '他大999')])
+
+      row = result.rows.sole
+      assert_equal [:not_found, nil, []], [row.status, row.course, row.candidates]
+      assert_not row.decided?
+      assert_empty result.skipped
     end
 
     test 'matches a lecture the curriculum does not hold, with the credits of the registered lecture' do
@@ -102,8 +108,14 @@ module StudentRecordImport
       assert matched.renamed
     end
 
-    test 'tells a lecture missing from that term apart from a number the curriculum does not hold' do
-      assert_equal '科目が未登録です', match([row(number: '知能203', year: '2023')]).skipped.sole[:reason]
+    test 'returns a lecture missing from that term as not found, even if another term holds it' do
+      assert_equal :not_found, match([row(number: '知能203', year: '2023')]).rows.sole.status
+    end
+
+    test 'keeps the order of the transcript with undecided rows among the matched ones' do
+      result = match([row(number: '知能203'), row(number: '他大999'), row(number: '知能204')])
+
+      assert_equal(%i[matched not_found matched], result.rows.map(&:status))
     end
 
     test 'matches the lecture of the year and semester on the transcript' do
@@ -114,11 +126,29 @@ module StudentRecordImport
 
     # 成績表には講義コードが無いので、どの講義を履修したのか決められない
     test 'does not choose between two lectures of the same number in the same term' do
+      lecture = course_for('知能203')
+      another = lecture.dup
+      another.update!(lecture_code: 'k-another-class')
+      matched = match([row(number: '知能203')]).rows.sole
+
+      assert_equal [:ambiguous, nil], [matched.status, matched.course]
+      assert_equal [lecture, another].to_set, matched.candidates.to_set
+    end
+
+    test 'leaves out a row whose credits disagree with every lecture of the same number' do
       course_for('知能203').dup.update!(lecture_code: 'k-another-class')
-      result = match([row(number: '知能203')])
+      result = match([row(number: '知能203', credits: '3')])
 
       assert_empty result.rows
-      assert_equal '同じ年度・学期に同じ科目番号の講義が複数あり、どれか判別できません', result.skipped.sole[:reason]
+      assert_equal '単位が便覧と一致しません（成績表: 3、便覧: 2）', result.skipped.sole[:reason]
+    end
+
+    test 'offers only the lectures whose credits agree with the transcript' do
+      fitting = other_faculty_lecture(credits: 2)
+      fitting.dup.update!(lecture_code: 'other-faculty-902', credits: 4)
+      matched = match([row(number: '他学901', name: '他学部の専門科目', credits: '2')]).rows.sole
+
+      assert_equal [:ambiguous, [fitting]], [matched.status, matched.candidates]
     end
 
     test 'leaves out a row whose credits disagree with the curriculum' do

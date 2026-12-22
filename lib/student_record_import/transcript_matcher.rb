@@ -8,15 +8,19 @@ module StudentRecordImport
   # 照合は科目番号で行い（科目名は使わない）、courses には書き込まない。
   # 単位と科目名は、便覧にある科目は便覧と、便覧に無い科目（専門科目（自由）として数える）は講義登録と突き合わせる。
   class TranscriptMatcher
-    # 登録できる行。credits は登録する単位、renamed は成績表の科目名が正本と違うか
-    Row = Data.define(:entry, :course, :credits, :renamed)
-    # rows は登録できる行。skipped は登録できない行（番号・科目名・理由）で、学生には見せない
+    # 確認画面に出す行。status は履修時間割表の照合（TimetableCourseMatcher）と同じ言葉にする。
+    #   :matched   … 講義が1つに決まった。credits は登録する単位、renamed は成績表の科目名が正本と違うか
+    #   :not_found … その年度・学期に講義登録されていない
+    #   :ambiguous … 同じ科目番号の講義が複数ある。candidates から学生に選んでもらう
+    Row = Data.define(:entry, :status, :course, :credits, :renamed, :candidates) do
+      def decided? = status == :matched
+    end
+    # rows は確認画面に出す行で、成績表の順。skipped は出さない行（番号・科目名・理由）で、学生には見せない
     Result = Data.define(:rows, :skipped)
 
     PASSING_GRADES = %w[A B C D P R].freeze
     FAILING_GRADE = 'F'
     UNREADABLE_REASON = '行を読み取れなかったので登録していません'
-    AMBIGUOUS_REASON = '同じ年度・学期に同じ科目番号の講義が複数あり、どれか判別できません'
 
     def initialize(entries, curriculum:, unreadable: [])
       @entries = entries
@@ -40,30 +44,36 @@ module StudentRecordImport
       reason = grade_problem(entry)
       return skip(entry, reason) if reason
 
-      term = term_of(entry)
-      return skip(entry, AMBIGUOUS_REASON) if term.ambiguous?(entry.course_number)
+      lectures = term_of(entry).lectures(entry.course_number)
+      return @rows << undecided_row(entry, :not_found) if lectures.empty?
 
-      lecture = term.lecture(entry.course_number)
-      return skip(entry, missing_reason(entry)) unless lecture
+      # 単位が合わない講義は、どちらかを勝手に採らないように外す
+      candidates = lectures.reject { |lecture| credits_problem(entry, master_of(entry, lecture)) }
+      return skip(entry, credits_problem(entry, master_of(entry, lectures.first))) if candidates.empty?
 
-      master = term.master(lecture)
-      # 講義登録に単位が無いときだけ、成績表の単位を使う
-      master[:credits] ||= entry.credits
-      reason = credits_problem(entry, master)
-      return skip(entry, reason) if reason
+      @rows << (lectures.one? ? matched_row(entry, lectures.first) : undecided_row(entry, :ambiguous, candidates))
+    end
 
-      @rows << Row.new(entry: entry, course: lecture, credits: master[:credits], renamed: name_differs?(entry, master))
+    def matched_row(entry, lecture)
+      master = master_of(entry, lecture)
+      Row.new(entry: entry, status: :matched, course: lecture, credits: master[:credits],
+              renamed: name_differs?(entry, master), candidates: [])
+    end
+
+    # 科目が決まっていない行。登録する科目は、確認画面で学生に選んでもらう
+    def undecided_row(entry, status, candidates = [])
+      Row.new(entry: entry, status: status, course: nil, credits: nil, renamed: false, candidates: candidates)
+    end
+
+    # 単位と科目名の正本。講義登録にも便覧にも単位が無いときだけ、成績表の単位を使う
+    def master_of(entry, lecture)
+      master = term_of(entry).master(lecture)
+      master.merge(credits: master[:credits] || entry.credits)
     end
 
     def term_of(entry)
       @terms[[entry.academic_year, entry.semester]] ||=
         TranscriptTerm.new(year: entry.academic_year, semester: entry.semester, catalogue: @catalogue)
-    end
-
-    def missing_reason(entry)
-      return '科目が未登録です' if @catalogue.key?(entry.course_number)
-
-      '便覧になく、講義登録もされていない科目番号です'
     end
 
     def grade_problem(entry)

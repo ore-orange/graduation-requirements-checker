@@ -73,17 +73,58 @@ class TranscriptImportsTest < ActionDispatch::IntegrationTest
     assert_select '[data-hidden-rows]', count: 0
   end
 
-  # 学生には、登録できない行やその理由（「科目が未登録です」など）を見せない
-  test 'shows only the rows it can register' do
+  # 講義登録された科目に見つからない行は、履修時間割表と同じく、選び直すか削除できる行として出す。不可の行は出さない
+  test 'shows a row it could not find as undecided, and leaves out a failed one' do
     rows = row_spans + row_spans(number: '知能204', name: 'データ構造', top: 160) +
            row_spans(number: '知能212', name: 'ソフトウェア開発演習', grade: 'Ｆ', top: 178)
     post_pdf(xml_text: xml(rows))
 
     assert_response :success
     assert_select 'li[data-status=matched]', count: 1
-    assert_select 'body', text: /知能204/, count: 0
-    assert_select 'body', text: /未登録/, count: 0
+    assert_select 'li[data-status=not_found]', count: 1 do
+      assert_select 'p', text: '「知能204 データ構造」'
+      assert_select 'p', text: '2年 前期（2025年度）'
+      assert_select 'p', text: '講義登録された科目に見つかりませんでした。'
+      assert_select 'button', text: '科目を選ぶ'
+      assert_select 'input[name=?][disabled]', 'rows[1][register]'
+      assert_select 'input[name=?]:not([disabled])', 'rows[1][undecided]'
+      assert_select 'input[list=?]', 'transcript-choices-2025-前期'
+    end
+    assert_select 'body', text: /知能212 ソフトウェア開発演習$/, count: 0
     assert_select '[data-hidden-rows]', text: /表示していません/
+    assert_select '[data-undecided-rows]', text: /登録されません/
+    # 件数と単位は、登録する科目が決まっている行だけを数える
+    assert_select '[data-enrollment-form-target=summary]', text: '1件・2単位'
+  end
+
+  test 'lets the student choose among lectures of the same number in the term' do
+    another = @algorithms.dup
+    another.update!(lecture_code: '610099001', weekday: '火', periods: '2')
+    post_pdf
+
+    assert_select 'li[data-status=ambiguous]', count: 1 do
+      assert_select 'p', text: '候補が複数あります。科目を選んでください。'
+      assert_select 'select[aria-label=登録する科目] option', count: 3
+      assert_select 'option[value=?][data-credits=?]', another.id.to_s, '2',
+                    text: '知能203 アルゴリズムとデータ構造（火2・610099001）'
+    end
+  end
+
+  test 'registers the lecture chosen among those of the same number' do
+    another = @algorithms.dup
+    another.update!(lecture_code: '610099001')
+    register_rows('0' => { register: '1', term: '2025-前期', course_id: another.id })
+
+    assert_equal another, @student.student_courses.reload.sole.course
+  end
+
+  test 'tells how many undecided rows it did not register' do
+    register_rows('0' => { register: '1', term: '2025-前期', course_id: @algorithms.id },
+                  '1' => { undecided: '1', term: '2025-前期' },
+                  '2' => { term: '2025-前期' })
+
+    assert_equal '成績表から修得済みの科目を1件登録しました。1件は科目が決まっていなかったため、登録しませんでした。',
+                 flash[:notice]
   end
 
   # 入学より前と今より先の学期は選べないので、その学期の行は出さない
@@ -92,7 +133,7 @@ class TranscriptImportsTest < ActionDispatch::IntegrationTest
     post_pdf(xml_text: row_xml(term: '2023前期'))
 
     assert_response :success
-    assert_select 'li[data-status=matched]', count: 0
+    assert_select 'ul li[data-status]', count: 0
     assert_select '[data-hidden-rows]'
   end
 

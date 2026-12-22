@@ -57,19 +57,24 @@ class TranscriptImportTest < ApplicationSystemTestCase
 
   def row(number) = find("ul > li:nth-child(#{number})")
 
-  test '成績表を読み取ると、読み取れた科目だけの確認画面に移り、「完了」で登録される' do
+  test '見つからなかった科目が残っていても、「完了」で決まっている科目だけが登録される' do
     open_confirmation do
-      # 登録できない行（不可・講義登録されていない科目）は出さず、その理由も出さない
-      assert_selector 'ul > li', count: 1
+      # 不可の科目は出さない。講義登録されていない科目は、選び直すか削除できる行として出す
+      assert_selector 'ul > li', count: 2
       assert_text '知能203 アルゴリズムとデータ構造'
       assert_text '2年 前期（2025年度）'
       assert_no_text 'コンピュータシステム'
-      assert_no_text '未登録'
-      assert_text '不可の科目と、読み取れなかった科目は表示していません。'
+      within(row(2)) do
+        assert_text '「知能299 講義登録されていない科目」'
+        assert_text '講義登録された科目に見つかりませんでした。'
+        assert_button '科目を選ぶ'
+      end
+      assert_text '表示していません。'
+      assert_text '1件・2単位'
       assert_equal 0, student.student_courses.count
 
       click_on '完了'
-      assert_text '成績表から修得済みの科目を1件登録しました。'
+      assert_text '成績表から修得済みの科目を1件登録しました。1件は科目が決まっていなかったため、登録しませんでした。'
     end
 
     assert_current_path plan_path(view: 'all')
@@ -77,10 +82,41 @@ class TranscriptImportTest < ApplicationSystemTestCase
     assert_equal %w[知能203 completed], [enrollment.course.course_number, enrollment.enrollment_status]
   end
 
+  test '見つからなかった科目は、その学期の科目を選び直すか、削除できる' do
+    SampleStudent.offer('知能212', year: 2025, semester: '前期')
+    open_confirmation do
+      within(row(2)) do
+        click_on '科目を選ぶ'
+        find('input[aria-label=登録する科目]').send_keys('知能212', :enter)
+        assert_text '知能212'
+        assert_no_text '見つかりませんでした'
+        assert_button '変更'
+      end
+      assert_text '2件・4単位'
+      within(row(1)) { click_on '削除' }
+      assert_text '1件・2単位'
+
+      click_on '完了'
+      assert_text '成績表から修得済みの科目を1件登録しました。'
+      assert_no_text '決まっていなかった'
+    end
+
+    assert_equal '知能212', student.student_courses.sole.course.course_number
+  end
+
+  test '決まっている科目が1つも無ければ「完了」は押せない' do
+    open_confirmation do
+      within(row(1)) { click_on '削除' }
+      click_on '完了'
+      assert_text '登録する科目がありません。'
+      assert_equal 0, student.student_courses.count
+    end
+  end
+
   test '「科目を足す」で学期と科目を選んで足し、読み取った科目を削除して登録できる' do
     open_confirmation do
       click_on '＋ 科目を足す'
-      within(row(2)) do
+      within(row(3)) do
         # 学期は選ぶ欄にだけ出し、科目が決まるまで左側には出さない
         assert_no_selector '[data-enrollment-row-target=termLabel]'
         # 学期を選ぶと、その学期に講義登録された科目が候補になる

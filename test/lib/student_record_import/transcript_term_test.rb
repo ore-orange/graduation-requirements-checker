@@ -22,6 +22,10 @@ module StudentRecordImport
       assert_nil term.course_for_text('知らない科目')
     end
 
+    test 'returns no lecture for a number that is not in the term' do
+      assert_empty term.lectures('知能299')
+    end
+
     test 'accepts only the id of a lecture of the term' do
       other_term = SampleStudent.offer('知能203', year: 2025, semester: '後期')
 
@@ -29,11 +33,13 @@ module StudentRecordImport
       assert_nil term.course_for_id(other_term.id)
     end
 
-    # 成績表には講義コードが無いので、同じ学期に同じ科目番号の講義が複数あれば、候補にも出さない
-    test 'leaves out a number with two lectures in the term' do
-      @algorithms.dup.update!(lecture_code: 'k-another-class')
+    # 同じ学期に同じ科目番号の講義が複数あれば、番号や名前では決められない。講義のIDでなら決められる
+    test 'finds a number with two lectures in the term only by the id' do
+      another = @algorithms.dup
+      another.update!(lecture_code: 'k-another-class')
 
-      assert term.ambiguous?('知能203')
+      assert_equal [@algorithms, another], term.lectures('知能203')
+      assert_equal another, term.course_for_id(another.id)
       assert_not_includes term.choices.map(&:course_number), '知能203'
       assert_nil term.course_for_text('知能203')
     end
