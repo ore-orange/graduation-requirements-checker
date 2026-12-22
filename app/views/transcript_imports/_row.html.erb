@@ -96,5 +96,6 @@
       <button type="button" class="<%= button %>" data-enrollment-row-target="restoreButton" data-action="enrollment-row#restore">元に戻す</button>
     </div>
   </div>
+  <%= render 'shared/import_node_select', name: name, selected: (@default_node_ids[row.course.course_number] if decided) %>
   <p role="alert" data-enrollment-row-target="error" hidden class="mt-1 text-right text-sm text-red-700">講義登録された科目に見つかりません。出てくる候補から選んでください。</p>
 </li>

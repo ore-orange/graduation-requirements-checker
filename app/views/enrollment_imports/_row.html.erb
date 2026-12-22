@@ -9,7 +9,7 @@
           elsif course then course_choice_label(course)
           else "「#{lecture.name || "講義コード #{lecture.lecture_code}"}」"
           end
-  credits = course && @courses_by_number.dig(course.course_number, 'credits')
+  credits = course && import_credits(course.course_number)
   # 講義コードで決まった科目は、PDFと名前が違うことがある。そのときだけPDFの名前も見せる
   renamed = course && lecture.name.present? &&
             TimetableCourseMatcher.normalize(lecture.name) != TimetableCourseMatcher.normalize(course.name)
@@ -69,7 +69,7 @@
                   data-action="change->enrollment-row#select keydown.esc->enrollment-row#escape">
             <option value="">科目を選んでください</option>
             <% match.candidates.reject { |candidate| @completed_numbers.include?(candidate.course_number) }.each do |candidate| %>
-              <option value="<%= candidate.id %>" data-credits="<%= @courses_by_number.dig(candidate.course_number, 'credits') %>"><%= course_choice_label(candidate) %></option>
+              <option value="<%= candidate.id %>" data-credits="<%= import_credits(candidate.course_number) %>"><%= course_choice_label(candidate) %></option>
             <% end %>
           </select>
         <% else %>
@@ -85,6 +85,7 @@
         <button type="button" class="<%= button %>" data-enrollment-row-target="restoreButton" data-action="enrollment-row#restore">元に戻す</button>
       </div>
     </div>
+    <%= render 'shared/import_node_select', name: name, selected: (@default_node_ids[course.course_number] if course) %>
     <p role="alert" data-enrollment-row-target="error" hidden class="mt-1 text-right text-sm text-red-700">講義登録された科目に見つかりません。出てくる候補から選んでください。</p>
   </li>
 <% end %>

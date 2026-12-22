@@ -24,8 +24,10 @@ class TimetableCourseMatcher
   end
 
   def initialize(curriculum:, year:, semester:)
-    catalogue = curriculum.fetch('courses').select { |course| course['number'].present? }
-                          .index_by { |course| course['number'] }
+    # 手作りの卒業要件だけがある年度は便覧が無いので、講義登録された科目をすべて相手にする
+    courses = curriculum ? curriculum.fetch('courses') : []
+    catalogue = courses.select { |course| course['number'].present? }
+                       .index_by { |course| course['number'] }
     selectable = catalogue.values.select { |course| course['selectable'] == true }.pluck('number')
     # 科目番号ごとの、登録する講義。講義登録されていない科目は入らない
     @offerings = Course.offerings_by_number(selectable + free_numbers(catalogue), year: year, semester: semester)
@@ -40,6 +42,9 @@ class TimetableCourseMatcher
 
   # 確認画面で選び直すときの候補。{ '知能326 機械学習' => '知能326' } の形
   def choices = @number_by_choice
+
+  # 科目番号ごとの、登録する講義の単位
+  def lecture_credits = @offerings.transform_values(&:credits)
 
   # 確認画面で打たれた文字から科目を1つ決める。候補の形・科目番号・科目名のどれでもよい。決まらなければ nil
   def course_for_text(text)
