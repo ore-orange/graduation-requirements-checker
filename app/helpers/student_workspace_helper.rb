@@ -63,7 +63,7 @@ module StudentWorkspaceHelper
   def credit_number(val) = val.nil? ? '0' : number_with_precision(val, precision: 2, strip_insignificant_zeros: true)
 
   def catalogue_availability(course, unavailable_numbers:)
-    '追加済み・修得済み・履修中' if unavailable_numbers.include?(course.course_number)
+    '追加済み・履修済み・履修中' if unavailable_numbers.include?(course.course_number)
   end
 
   def course_category(course_number, courses_by_number)

@@ -8,6 +8,7 @@
 # PDFは保存しない。送られたPDFはリクエストの間だけ一時ファイルとしてあり、終われば消える。
 class EnrollmentImportsController < ApplicationController
   include StudentWorkspace
+  include TermRecords
 
   MAX_PDF_BYTES = 10.megabytes
   # 登録できるのは今の学期と次の学期だけ。後期の履修登録は9月（日付ではまだ前期）に始まるので、次の学期も入れられるようにする
@@ -52,12 +53,21 @@ class EnrollmentImportsController < ApplicationController
     courses = chosen.compact.uniq(&:course_number)
     return back_to_upload('選んだ科目が講義登録された科目に見つからなかったため、登録しませんでした。') if courses.empty?
 
-    result = TimetableRegistration.new(student: @student, year: year, semester: term[:semester], courses: courses).call
+    result = register_courses(term, year, courses)
+    return back_to_upload("#{OVER_LIMIT_MESSAGE}上限を超えるため、登録しませんでした。") unless result
+
     redirect_to plan_path(term: helpers.term_param(term)), status: :see_other,
                                                            notice: registered_message(term, result, chosen.count(nil))
   end
 
   private
+
+  # 学期の単位が上限を超えるときは、何も変えずに nil を返す
+  def register_courses(term, year, courses)
+    registration = TimetableRegistration.new(student: @student, year: year, semester: term[:semester], courses: courses)
+    result = nil
+    result if within_term_limit?(term) { result = registration.call }
+  end
 
   def back_to_upload(message)
     redirect_to new_enrollment_import_path, alert: message, status: :see_other

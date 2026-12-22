@@ -67,7 +67,7 @@ export default class extends Controller {
   showTerm() {
     const option = this.termFieldTarget.selectedOptions[0]
     this.fieldTarget.setAttribute("list", option.dataset.list)
-    if (this.hasTermLabelTarget) this.termLabelTarget.textContent = option.text
+    this.termLabelTarget.textContent = option.text
   }
 
   // Esc で「キャンセル」と同じにする
@@ -121,6 +121,8 @@ export default class extends Controller {
     this.editTarget.hidden = mode !== "edit"
     this.removedTarget.hidden = mode !== "removed"
     this.errorTarget.hidden = true
+    // 学期を選ぶ欄を出している間は、同じ学期を二重に出さない
+    if (this.hasTermFieldTarget) this.termLabelTarget.hidden = mode === "edit"
     this.nameTarget.classList.toggle("line-through", mode === "removed")
     this.nameTarget.classList.toggle("text-slate-400", mode === "removed")
     this.nameTarget.classList.toggle("text-slate-900", mode !== "removed")

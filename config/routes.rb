@@ -29,7 +29,8 @@ Rails.application.routes.draw do
   get 'plan', to: 'plans#show'
   get 'profile', to: 'profiles#show'
 
-  resources :plan_courses, only: %i[create destroy], path: 'plan/courses'
+  resources :plan_courses, only: %i[create update destroy], path: 'plan/courses'
+  resources :plan_enrollments, only: %i[update destroy], path: 'plan/enrollments'
 
   # 成績表PDFを読み取り、修得済みの科目として登録する。new が読み取り画面、create が確認画面、register が保存
   resource :transcript_import, only: %i[new create show], path: 'plan/transcript_import' do

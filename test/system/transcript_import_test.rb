@@ -81,17 +81,20 @@ class TranscriptImportTest < ApplicationSystemTestCase
     open_confirmation do
       click_on '＋ 科目を足す'
       within(row(2)) do
+        # 学期は選ぶ欄にだけ出し、科目が決まるまで左側には出さない
+        assert_no_selector '[data-enrollment-row-target=termLabel]'
         # 学期を選ぶと、その学期に講義登録された科目が候補になる
         find('select[aria-label=修得した学期]').select('2年 後期（2025年度）')
         find('input[aria-label=登録する科目]').send_keys('知能204', :enter)
         assert_text '知能204'
-        assert_text '2年 後期（2025年度）'
+        assert_selector '[data-enrollment-row-target=termLabel]', text: '2年 後期（2025年度）'
         assert_button '変更'
 
         # 学期を変えても、科目を選ばずにキャンセルすれば、選んであった科目の学期にもどる
         click_on '変更'
         find('select[aria-label=修得した学期]').select('1年 前期（2024年度）')
-        assert_text '1年 前期（2024年度）'
+        assert_equal '2024-前期', find('select[aria-label=修得した学期]').value
+        assert_no_selector '[data-enrollment-row-target=termLabel]'
         click_on 'キャンセル'
         assert_text '知能204'
         assert_text '2年 後期（2025年度）'

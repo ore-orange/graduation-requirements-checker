@@ -10,7 +10,7 @@
           else 'border-amber-300 bg-amber-100 text-amber-900' # 予定を入れても足りない
           end
 %>
-<div class="mt-1.5 inline-flex flex-wrap items-center gap-x-1 px-2 py-0.5 rounded-full border text-[11px] font-semibold <%= color %>">
+<div class="mt-1.5 inline-flex flex-wrap items-center gap-x-1 px-2 py-0.5 rounded-xl border text-[11px] font-semibold <%= color %>">
   <span>修得 <%= credit_number(credits[:earned]) %></span>
   <% if credits[:planned].positive? %>
     <span>・ 予定 <%= credit_number(credits[:planned]) %></span>

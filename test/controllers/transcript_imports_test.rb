@@ -99,7 +99,7 @@ class TranscriptImportsTest < ActionDispatch::IntegrationTest
   test 'shows the name on the transcript when it differs' do
     post_pdf(xml_text: row_xml(number: '知能212', name: 'ソフトウエア開発演習'))
 
-    assert_select 'li[data-status=matched] p', text: '成績表では「ソフトウエア開発演習」'
+    assert_select 'li[data-status=matched] p', text: 'PDFでは「ソフトウエア開発演習」'
   end
 
   test 'offers a term from admission to now for an added course, with the lectures of each term' do

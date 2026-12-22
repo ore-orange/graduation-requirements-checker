@@ -36,7 +36,7 @@
       <p class="text-slate-900" data-enrollment-row-target="name"><%= label %></p>
       <p class="mt-1 text-sm text-slate-500" data-enrollment-row-target="termLabel"><%= added ? added_term[:label] : term[:label] %></p>
       <div data-enrollment-row-target="note">
-        <% if row&.renamed %><p class="mt-1 text-sm text-slate-500">成績表では「<%= entry.name %>」</p><% end %>
+        <% if row&.renamed %><p class="mt-1 text-sm text-slate-500">PDFでは「<%= entry.name %>」</p><% end %>
       </div>
     </div>
 
