@@ -68,12 +68,8 @@ class PlanOverviewTest < ApplicationSystemTestCase
     page.execute_script("document.querySelector(\"[data-planner-row='#{row}']\").scrollIntoView({ block: 'center' })")
   end
 
-  test '学期の表をスクロールしても、見出し・列の見出し・いまの区分の区切りが動かずに残る' do
-    sign_in_as_sample
-    page.current_window.resize_to(1400, 900)
-    # 24単位を超えていて、確認のメッセージが出る学期
-    visit plan_path(term: '1-前期')
-    assert_selector '[data-term-load-warning]'
+  # 表をスクロールしても、見出しと列の見出しが動かず、その下にいま見ている区分の区切りが出ているか
+  def assert_headers_stay_pinned
     heading = edges('.plan-table-heading')
     columns = edges('.plan-table thead th')
 
@@ -89,6 +85,37 @@ class PlanOverviewTest < ApplicationSystemTestCase
       JS
       assert_equal group, shown, "#{row} を見ているとき"
     end
+  end
+
+  test '学期の表をスクロールしても、見出し・列の見出し・いまの区分の区切りが動かずに残る' do
+    sign_in_as_sample
+    page.current_window.resize_to(1400, 900)
+    # 24単位を超えていて、確認のメッセージが出る学期
+    visit plan_path(term: '1-前期')
+    assert_selector '[data-term-load-warning]'
+
+    assert_headers_stay_pinned
+  end
+
+  test '一覧をスクロールしても、検索パネルを開いていても、見出しと区分の区切りが動かずに残る' do
+    sign_in_as_sample
+    page.current_window.resize_to(1400, 900)
+    [nil, 'catalogue'].each do |pane|
+      visit plan_path(view: 'all', pane: pane)
+      assert_selector '[data-overview]'
+
+      assert_headers_stay_pinned
+    end
+  end
+
+  test '一覧が横に収まらない画面では、固定せずに横にスクロールできる' do
+    sign_in_as_sample
+    page.current_window.resize_to(700, 900)
+    visit plan_path(view: 'all')
+
+    assert_equal 'static',
+                 page.evaluate_script("getComputedStyle(document.querySelector('.plan-table thead th')).position")
+    assert page.evaluate_script("(e => e.scrollWidth > e.clientWidth)(document.querySelector('.plan-table-scroll'))")
   end
 end
 

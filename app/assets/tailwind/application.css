@@ -11,8 +11,8 @@
 }
 
 @layer components {
-  /* 履修計画表の学期の表。スクロールしても、上から順に
-       学期の見出し（.plan-table-heading）→ 列の見出し（thead）→ いま見えている区分の区切り（.plan-table-group）
+  /* 履修計画表の表（学期の表と、全学期の一覧）。スクロールしても、上から順に
+       表の見出し（.plan-table-heading）→ 列の見出し（thead）→ いま見えている区分の区切り（.plan-table-group）
      を画面に残す。区切りは、次の区分の区切りが上がってくると、その下に隠れて入れ替わる。
      幅のせまい画面と低い画面では、見出しだけで画面が埋まってしまうので残さない。 */
   .plan-table {
@@ -38,12 +38,16 @@
     border-bottom-width: 0;
   }
 
+  /* 一覧は8学期の列が並ぶので、横に収まらない画面では広いまま横にスクロールさせる */
+  .plan-table-wide > .plan-table-scroll > table {
+    min-width: 1080px;
+  }
+
   @media (min-width: 40rem) and (min-height: 37.5rem) {
     .plan-table {
-      /* 学期ボタン列の下のすき間まで 195px（plans/_catalogue と同じ）＋カードの枠線 1px。最初の位置と同じなので動かずに止まる */
-      --plan-heading-top: 196px;
+      /* 学期ボタン列の下のすき間まで（ふだんは plans/_catalogue と同じ 195px）＋カードの枠線 1px。最初の位置と同じなので動かずに止まる */
+      --plan-heading-top: calc(var(--plan-switcher-bottom, 195px) + 1px);
       --plan-columns-top: calc(var(--plan-heading-top) + var(--plan-heading-height, 7rem));
-      --plan-columns-height: 45px;
       /* hidden や auto だと、この中でしか固定されなくなる。clip は角を丸く切るだけで、固定を妨げない */
       overflow: clip;
     }
@@ -52,7 +56,7 @@
       overflow-x: visible;
     }
 
-    .plan-table-scroll > table {
+    .plan-table > .plan-table-scroll > table {
       min-width: 0;
     }
 
@@ -67,18 +71,33 @@
       position: sticky;
       top: var(--plan-columns-top);
       z-index: 11;
-      height: var(--plan-columns-height);
     }
 
     .plan-table-group > td {
       position: sticky;
-      top: calc(var(--plan-columns-top) + var(--plan-columns-height));
+      top: calc(var(--plan-columns-top) + var(--plan-columns-height, 45px));
       z-index: 10;
     }
 
     /* キーボードで上へ移ったとき、選んだ欄が固定した見出しの下に隠れないようにする */
     .plan-table-scroll :is(a, button, input, select) {
-      scroll-margin-top: calc(var(--plan-columns-top) + var(--plan-columns-height) + 48px);
+      scroll-margin-top: calc(var(--plan-columns-top) + var(--plan-columns-height, 45px) + 48px);
+    }
+  }
+
+  /* 一覧は、列を縮めても 760px は要る。それより狭い画面では横のスクロールに戻し、固定をやめる。
+     横にスクロールする枠の中に sticky を残すと、見出しが固定されずに下へずれてしまう */
+  @media (max-width: 51.99rem) {
+    .plan-table-wide > .plan-table-scroll {
+      overflow-x: auto;
+    }
+
+    .plan-table-wide > .plan-table-scroll > table {
+      min-width: 1080px;
+    }
+
+    .plan-table-wide :is(.plan-table-heading, thead th, .plan-table-group > td) {
+      position: static;
     }
   }
 
