@@ -3,7 +3,7 @@
 class TimetableUploadRow < ApplicationRecord
   EDITABLE = %i[lecture_code course_number name credits requirement_type grade_text weekday period_text
                 term_type].freeze
-  # 「3・4・5」のような数字の並びで持つ欄。全角で打たれても受け付けられるようにそろえる。
+  # 「3・4・5」のような数字の並びで持つ欄。全角や「3～5」の範囲で打たれても受け付けられるようにそろえる。
   DIGIT_FIELDS = %i[grade_text period_text].freeze
 
   belongs_to :timetable_upload
@@ -34,7 +34,9 @@ class TimetableUploadRow < ApplicationRecord
 
   def edited_value(field, value)
     value = value.to_s.strip
-    DIGIT_FIELDS.include?(field) ? TimetableImport::Values.half_width(value) : value
+    return TimetableImport::Values.digit_list(value) if DIGIT_FIELDS.include?(field)
+
+    field == :course_number ? TimetableImport::Values.course_number(value) : value
   end
 
   # 今の値がDBに入れられる形か(確認済みにしてよいか)。問題があればその一覧を返す。

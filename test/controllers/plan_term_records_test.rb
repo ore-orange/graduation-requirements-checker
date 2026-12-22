@@ -15,10 +15,13 @@ class PlanTermRecordsTest < ActionDispatch::IntegrationTest
     @student.planned_courses.delete_all
     StudentCourse.where(student: @student).delete_all
     sign_in_as(@student.user)
-    @course = Course.find_by!(curriculum_key: 'machine_learning')
+    @course = offered('machine_learning')
   end
 
   teardown { travel_back }
+
+  # 便覧のキーで科目番号を引き、その科目の講義登録された講義を返す
+  def offered(key) = Course.find_by!(lecture_code: "sample-#{key}")
 
   def enroll(status, term: '3-後期', course: @course, credits: nil)
     @student.student_courses.create!(course: course, academic_year: YEARS.fetch(term), semester: term.split('-').last,
@@ -34,7 +37,7 @@ class PlanTermRecordsTest < ActionDispatch::IntegrationTest
     enroll(status, term: term, credits: credits, course: Course.create!(name: '単位をうめる科目', credits: credits))
   end
 
-  def add(term, key: 'machine_learning') = post(plan_courses_path, params: { course_key: key, term: term })
+  def add(term, number: @course.course_number) = post(plan_courses_path, params: { course_key: number, term: term })
 
   def card_options(record)
     kind = record.is_a?(PlannedCourse) ? 'plan' : 'enrollment'
@@ -53,7 +56,7 @@ class PlanTermRecordsTest < ActionDispatch::IntegrationTest
   end
 
   test '便覧にない科目は、過去の学期にも追加できない' do
-    assert_no_difference(['StudentCourse.count', 'Course.count']) { add('3-前期', key: 'no_such_course') }
+    assert_no_difference(['StudentCourse.count', 'Course.count']) { add('3-前期', number: 'no_such_course') }
 
     assert_match '科目一覧から選択してください', flash[:alert]
   end
@@ -65,17 +68,33 @@ class PlanTermRecordsTest < ActionDispatch::IntegrationTest
     assert_match '追加済みです', flash[:alert]
   end
 
+  # 同じ科目でも、年度・学期が違えば courses の別の行になる
+  test '別の学期に開講された同じ科目を履修済みなら、追加も、予定・不合格からの変更もできない' do
+    later = Course.find_by!(lecture_code: 'sample-machine_learning-後期')
+    assert_not_equal @course.id, later.id
+    enroll('completed', term: '3-前期', credits: 2)
+    planned = plan(course: later)
+    failed = enroll('failed', course: later, credits: 0)
+
+    assert_no_difference(['StudentCourse.count', 'PlannedCourse.count']) { add('4-後期') }
+    patch plan_course_path(planned), params: { status: 'completed' }
+    assert_match '履修済み・履修中になっています', flash[:alert]
+    patch plan_enrollment_path(failed), params: { status: 'completed' }
+    assert_match 'ほかの学期', flash[:alert]
+    assert_equal 'failed', failed.reload.enrollment_status
+  end
+
   test '選べる状態は、過去が2つ、現在が3つ、将来は無し' do
     past = enroll('completed', term: '3-前期', credits: 2)
     get plan_path(term: '3-前期')
     assert_equal %w[履修済み 不合格], card_options(past)
 
-    current = plan(course: Course.find_by!(curriculum_key: 'network_security'))
+    current = plan(course: offered('network_security'))
     get plan_path(term: '3-後期')
     assert_equal %w[履修中 履修済み 不合格], card_options(current)
     assert_select "[data-plan='#{current.id}'] option[selected]", text: '履修中'
 
-    future = plan(term: '4-前期', course: Course.find_by!(curriculum_key: 'intelligent_robotics'))
+    future = plan(term: '4-前期', course: offered('intelligent_robotics'))
     get plan_path(term: '4-前期')
     assert_empty card_options(future)
     assert_select "[data-plan='#{future.id}']", text: /履修予定/
@@ -96,7 +115,7 @@ class PlanTermRecordsTest < ActionDispatch::IntegrationTest
 
   test '現在の学期では「履修予定」と出さず、手で追加した科目もPDFから登録した科目も「履修中」と出す' do
     add('3-後期')
-    enroll('registered', course: Course.find_by!(curriculum_key: 'network_security'))
+    enroll('registered', course: offered('network_security'))
 
     get plan_path(term: '3-後期')
     assert_select '[data-card-state="taking"]', count: 2
@@ -118,7 +137,7 @@ class PlanTermRecordsTest < ActionDispatch::IntegrationTest
 
   test '結果を選ばないまま過ぎた学期の科目は、結果未入力と出して、履修済みか不合格を選ばせる' do
     [plan(term: '3-前期'),
-     enroll('registered', term: '3-前期', course: Course.find_by!(curriculum_key: 'network_security'))].each do |record|
+     enroll('registered', term: '3-前期', course: offered('network_security'))].each do |record|
       get plan_path(term: '3-前期')
       assert_equal %w[履修済み 不合格], card_options(record)
     end
@@ -155,7 +174,7 @@ class PlanTermRecordsTest < ActionDispatch::IntegrationTest
     assert_match '選べない状態', flash[:alert]
     assert future.reload.persisted?
 
-    past = enroll('completed', term: '3-前期', credits: 2, course: Course.find_by!(curriculum_key: 'network_security'))
+    past = enroll('completed', term: '3-前期', credits: 2, course: offered('network_security'))
     ['registered', 'unknown', nil].each do |status|
       patch plan_enrollment_path(past), params: { status: status }
       assert_match '選べない状態', flash[:alert]
@@ -239,14 +258,14 @@ class PlanTermRecordsTest < ActionDispatch::IntegrationTest
 
   test '履修時間割表からの登録も、40単位を超えるなら何も変えない' do
     fill(39)
-    existing = enroll('registered', course: Course.find_by!(curriculum_key: 'engineering_ethics'))
+    existing = enroll('registered', course: offered('engineering_ethics'))
     rows = { '0' => { register: '1', course_id: @course.id } }
 
     post register_enrollment_import_path, params: { year: 2026, semester: '後期', rows: rows }
     # もとの合計（41単位）と変わらないなら止めない。入れ替えて増えるときだけ止める
     assert_redirected_to plan_path(term: '3-後期')
 
-    rows['1'] = { register: '1', course_id: Course.find_by!(curriculum_key: 'network_security').id }
+    rows['1'] = { register: '1', course_id: offered('network_security').id }
     assert_no_changes -> { @student.student_courses.order(:id).pluck(:id, :course_id) } do
       post register_enrollment_import_path, params: { year: 2026, semester: '後期', rows: rows }
     end

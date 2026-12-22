@@ -50,7 +50,7 @@ class PlanCoursesController < ApplicationController
 
   # 便覧の科目を追加する。過去の学期なら履修済み、今の学期以降なら予定として入れる。
   def add_from_catalogue(term)
-    course = selectable_course
+    course = selectable_course(term[:semester])
     return back_to_plan(alert: '追加できる科目を科目一覧から選択してください。') unless course
     return back_to_plan(alert: 'この科目は履修済み・履修中、または追加済みです。') if taken_course?(course) || planned_course?(course)
     return back_to_plan(alert: "#{OVER_LIMIT_MESSAGE}科目を追加できませんでした。") unless add_course(course, term)
@@ -112,22 +112,15 @@ class PlanCoursesController < ApplicationController
     @requirement_set.nodes.find_by(id: params.permit(:requirement_node_id)[:requirement_node_id])
   end
 
-  def selectable_course
-    key = params.permit(:course_key)[:course_key]
-    find_catalogue_course(key) if key.is_a?(String)
+  def selectable_course(semester)
+    number = params.permit(:course_key)[:course_key]
+    find_offered_course(number, semester) if number.is_a?(String)
   end
 
-  # 便覧の科目は、計画表に入れるときに初めて courses の行を作る。
-  # 元の値は便覧(カリキュラムJSON)が持っていて、courses の行は予定・履修履歴の参照先として要るだけ。
-  def find_catalogue_course(key)
-    catalogue_course = @courses_by_key[key]
-    return unless catalogue_course && catalogue_course['selectable'] == true
-
-    Course.find_or_create_by!(curriculum_key: key) do |course|
-      course.course_number = catalogue_course['number']
-      course.name = catalogue_course.fetch('name')
-      course.credits = catalogue_course['credits']
-    end
+  # 追加する学期（前期・後期）に開講される講義のうち、区分のある科目。計画表の選択肢と同じ範囲。
+  # courses の行は講義登録だけが作るので、ここでは探すだけ。
+  def find_offered_course(number, semester)
+    plannable_offerings_by_semester.fetch(semester, []).find { |course| course.course_number == number }
   end
 end
 

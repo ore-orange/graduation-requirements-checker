@@ -11,8 +11,9 @@
 
     <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
       <div class="px-6 py-5 border-b border-slate-100 flex items-center gap-4">
-        <div class="w-12 h-12 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-base">
-          3年
+        <div class="w-12 h-12 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-base"
+             data-role="grade">
+          <%= @student.grade %>年
         </div>
         <div>
           <h2 class="text-base font-bold text-slate-900">所属・カリキュラム基準</h2>
@@ -23,19 +24,19 @@
       <dl class="divide-y divide-slate-100 px-6 py-2 text-sm">
         <div class="py-4 flex flex-wrap justify-between items-center gap-2">
           <dt class="font-medium text-slate-500">所属学部・学科・コース</dt>
-          <dd class="font-bold text-slate-900">琉球大学 工学部 工学科 知能情報コース</dd>
+          <dd class="font-bold text-slate-900">琉球大学 <%= @student.program.full_name %></dd>
         </div>
         <div class="py-4 flex flex-wrap justify-between items-center gap-2">
           <dt class="font-medium text-slate-500">現在の年次</dt>
           <dd>
             <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700">
-              学部 3年次
+              学部 <%= @student.grade %>年次
             </span>
           </dd>
         </div>
         <div class="py-4 flex flex-wrap justify-between items-center gap-2">
           <dt class="font-medium text-slate-500">適用カリキュラム基準年度</dt>
-          <dd class="text-slate-800 font-semibold">令和6年度 (<%= @student.admission_year %>年度) 入学基準</dd>
+          <dd class="text-slate-800 font-semibold"><%= japanese_academic_year(@student.admission_year) %> (<%= @student.admission_year %>年度) 入学基準</dd>
         </div>
         <div class="py-4 flex flex-wrap justify-between items-center gap-2">
           <dt class="font-medium text-slate-500">履修データの登録状況</dt>

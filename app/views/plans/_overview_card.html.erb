@@ -12,5 +12,5 @@
                 form: { class: 'absolute top-0 right-0' },
                 aria: { label: "#{record.course.name}を履修計画から削除" } %>
   <div class="font-semibold text-slate-800 leading-snug break-words pr-3.5"><%= record.course.name %></div>
-  <div class="mt-0.5 text-[10px]"><%= record_credit_label(record, @courses_by_key) %>・<%= style[:label] %></div>
+  <div class="mt-0.5 text-[10px]"><%= record_credit_label(record, @courses_by_number) %>・<%= style[:label] %></div>
 <% end %>

@@ -61,7 +61,9 @@
             <td class="p-1.5"><%= number_field_tag "#{key}[credits]", row.credits, min: 0, max: 999, step: 1, class: field_class, 'aria-label': "#{row.name} 単位" %></td>
             <td class="p-1.5"><%= select_tag "#{key}[requirement_type]", choice_options(TimetableImport::Values::REQUIREMENT_TYPES, row.requirement_type), class: field_class, 'aria-label': "#{row.name} 必修選択" %></td>
             <td class="p-1.5"><%= select_tag "#{key}[grade_text]", choice_options(TimetableUploadsHelper::GRADE_CHOICES, row.grade_text), class: field_class, 'aria-label': "#{row.name} 年次" %></td>
-            <td class="p-1.5"><%= select_tag "#{key}[weekday]", choice_options(TimetableImport::Values::WEEKDAYS, row.weekday), class: field_class, 'aria-label': "#{row.name} 曜日" %></td>
+            <td class="p-1.5"><%= render 'choice_input', name: "#{key}[weekday]", value: row.weekday,
+                                         choices: TimetableUploadsHelper::WEEKDAY_CHOICES, label: "#{row.name} 曜日",
+                                         field_class: field_class %></td>
             <td class="p-1.5"><%= render 'choice_input', name: "#{key}[period_text]", value: row.period_text,
                                          choices: TimetableUploadsHelper::PERIOD_CHOICES, label: "#{row.name} 時限",
                                          field_class: field_class %></td>
