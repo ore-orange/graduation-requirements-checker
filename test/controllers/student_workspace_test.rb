@@ -353,23 +353,24 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
     assert_select '#catalogue', count: 0
   end
 
-  test '一覧の追加ボタンは今の学期以降のマスにだけ出す' do
+  test '一覧の追加ボタンは、過去の学期も含めてどの学期のマスにも出す' do
     get plan_path(view: 'all')
 
-    assert_select '[data-overview-add-button]'
-    assert_select '[data-overview-add-button$=":3-前期"]', count: 0
-    assert_select '[data-overview-add-button$=":3-後期"]'
-    assert_select '[data-overview-add-button$=":4-後期"]'
+    { '3-前期' => '履修済みとして追加', '3-後期' => '履修中として追加', '4-後期' => '履修予定として追加' }.each do |term, label|
+      assert_select "[data-overview-add-button$=':#{term}'][data-overview-add-submit-label-param='#{label}']"
+    end
     assert_select 'dialog[data-overview-add-target="dialog"]'
   end
 
-  test '一覧の削除ボタンは予定のカードにだけ出す' do
+  test '一覧の削除ボタンは、予定にも履修履歴にも出す' do
     plan = @student.planned_courses.create!(course: course_record(@candidate), **PLAN_TERM)
+    enrollment = @student.student_courses.where.not(semester: nil).first
 
     get plan_path(view: 'all')
 
     assert_select "[data-overview] [data-plan='#{plan.id}'] form[action=?]", plan_course_path(plan), count: 1
-    assert_select '[data-overview] [data-enrollment] form', count: 0
+    assert_select "[data-overview] [data-enrollment='#{enrollment.id}'] form[action=?]",
+                  plan_enrollment_path(enrollment), count: 1
   end
 
   test '一覧から追加・削除すると一覧に戻る' do
@@ -398,7 +399,7 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
   end
 
   test '一覧で失敗したときは、閉じるまで残る固定のメッセージで出す' do
-    post plan_courses_path, params: { course_key: @candidate.fetch('key'), term: '3-前期', view: 'all' }
+    post plan_courses_path, params: { course_key: @candidate.fetch('key'), term: '9-夏期', view: 'all' }
     follow_redirect!
 
     assert_select '[role="alert"][data-controller="toast"]', count: 1
@@ -416,8 +417,8 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
     assert_select "[data-overview] [data-plan='#{plan.id}']", text: /未確認/, count: 1
   end
 
-  test '一覧からでも過去の学期には追加できない' do
-    assert_no_difference '@student.planned_courses.count' do
+  test '一覧からも過去の学期に追加できる' do
+    assert_difference '@student.student_courses.count', 1 do
       post plan_courses_path, params: { course_key: @candidate.fetch('key'), term: '3-前期', view: 'all' }
     end
     assert_redirected_to plan_path(view: 'all')
@@ -467,10 +468,8 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
     assert_select "[data-plan='#{plan.id}']", count: 0
   end
 
-  test '今の学期には予定を追加でき、過去の学期と読めない学期には追加できない' do
-    assert_no_difference '@student.planned_courses.count' do
-      post plan_courses_path, params: { course_key: @candidate.fetch('key'), term: '3-前期' }
-      assert_redirected_to plan_path(term: '3-前期')
+  test '今の学期には予定として追加し、読めない学期には追加しない' do
+    assert_no_difference ['@student.planned_courses.count', '@student.student_courses.count'] do
       post plan_courses_path, params: { course_key: @candidate.fetch('key'), term: '9-夏期' }
       assert_redirected_to plan_path
     end
@@ -480,14 +479,11 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
     assert_equal [2026, '後期'], [plan.academic_year, plan.semester]
   end
 
-  test '追加の欄は今の学期以降にだけ出る' do
-    get plan_path(term: '3-前期')
-    assert_select '[data-add-course]', count: 0
-
-    %w[3-後期 4-後期].each do |term|
+  test '追加の欄はどの学期にも出て、ボタンに追加したときの状態が出る' do
+    { '3-前期' => '履修済みとして追加', '3-後期' => '履修中として追加', '4-後期' => '履修予定として追加' }.each do |term, label|
       get plan_path(term: term)
-      assert_select '[data-add-course]', minimum: 1
       assert_select "[data-add-course] input[name='term'][value='#{term}']", minimum: 1
+      assert_select "[data-add-course] input[type='submit'][value='#{label}']", minimum: 1
     end
   end
 
@@ -521,7 +517,7 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
     assert_select "[data-planner-row='free'] td", text: /—/, count: 0
     # 便覧の科目をデモの学生がすべて修得済みの区分
     assert_select "[data-add-course='japanese'] [data-no-selectable-course='all_taken']",
-                  text: 'この区分の科目はすべて修得済み・履修中・追加済みです'
+                  text: 'この区分の科目はすべて履修済み・履修中・追加済みです'
   end
 
   test '学期を指定しない追加は断る' do
@@ -657,13 +653,11 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
     assert_equal [2027, '前期'], [plan.academic_year, plan.semester]
   end
 
-  test '過去の学期では便覧カタログから追加できない' do
+  test '過去の学期でも便覧カタログから追加できる' do
     get plan_path(term: '2-後期', pane: 'catalogue', q: @candidate.fetch('name'))
 
-    assert_select "[data-catalogue-key='#{@candidate.fetch('key')}']", count: 1
-
-    assert_select '#catalogue form[action=?]', plan_courses_path, count: 0
-    assert_select '[data-catalogue-term]', text: /今の学期以降を表示すると追加できます/
+    assert_select "[data-catalogue-key='#{@candidate.fetch('key')}'] form input[name='term'][value='2-後期']", count: 1
+    assert_select '[data-catalogue-term]', text: /2年 後期\s*に「履修済み」として追加します/
   end
 
   test '便覧カタログは閉じていて、表の見出しのボタンで右側のパネルとして開く' do
@@ -745,14 +739,13 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
     assert_redirected_to plan_path(view: 'all', pane: 'catalogue')
   end
 
-  test '一覧の便覧のパネルでは、追加先の学期を今の学期以降から選べる' do
+  test '一覧の便覧のパネルでは、追加先の学期を全学期から選べる' do
     get plan_path(view: 'all', pane: 'catalogue')
     current = css_select('[data-term-current]').first['data-term-button']
     terms = css_select('[data-term-button]').pluck('data-term-button') - ['all']
-    open_terms = terms.drop(terms.index(current))
 
-    # 選べるのは今の学期以降だけで、最初は今の学期が選ばれている
-    assert_equal open_terms, css_select('[data-catalogue-add-to] option').pluck('value')
+    # 最初は今の学期が選ばれている
+    assert_equal terms, css_select('[data-catalogue-add-to] option').pluck('value')
     assert_select '[data-catalogue-add-to] option[selected][value=?]', current, count: 1
 
     # 学期の画面のパネルには、選ぶ欄を出さない（表示中の学期に追加するため）
@@ -775,16 +768,11 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
     assert_equal '後期', @student.planned_courses.joins(:course).find_by!(courses: { curriculum_key: key }).semester
   end
 
-  test '一覧の便覧のパネルの追加先に、過去の学期や読めない値を指定されたら、今の学期にする' do
-    get plan_path(view: 'all', pane: 'catalogue')
-    current = css_select('[data-term-current]').first['data-term-button']
-
-    %w[1-前期 x].each do |add_to|
-      next if add_to == current
-
+  test '一覧の便覧のパネルの追加先に、過去の学期を指定でき、読めない値なら今の学期にする' do
+    { '1-前期' => '1-前期', 'x' => CURRENT_TERM }.each do |add_to, selected|
       get plan_path(view: 'all', pane: 'catalogue', add_to: add_to)
       assert_response :success
-      assert_select '[data-catalogue-add-to] option[selected][value=?]', current, count: 1
+      assert_select '[data-catalogue-add-to] option[selected][value=?]', selected, count: 1
     end
   end
 
