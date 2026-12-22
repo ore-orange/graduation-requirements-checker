@@ -4,7 +4,7 @@ erDiagram
   departments ||--o{ programs : ""
   programs ||--o{ students : "現在の所属"
   departments ||--o{ courses : "開講学科"
-  departments ||--o{ timetable_uploads : ""
+  departments |o--o{ timetable_uploads : ""
   students ||--o{ student_courses : "履修実績"
   students ||--o{ planned_courses : "将来計画"
   students ||--o{ student_program_assignments : "配属履歴"

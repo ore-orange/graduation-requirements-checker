@@ -29,6 +29,13 @@ class TimetableUploadTest < ActiveSupport::TestCase
     1
   end
 
+  test '学科の無い取り込みは、共通教育として見出しに出る' do
+    upload = TimetableUpload.new(semester: '前期', year: 2026)
+
+    assert_predicate upload, :valid?
+    assert_equal '2026年度 共通教育 前期', upload.classification_label
+  end
+
   test 'build_from_pdf renders page images into the upload folder' do
     upload = build_upload(method(:write_one_page))
 

@@ -299,6 +299,35 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test '共通教育を選ぶと、学科が空のまま取り込んで保存できる' do
+    get admin_course_registrations_path, env: ENV_LOCAL
+    assert_select "form[method=post] select[name=faculty_id] option[value=#{TimetableUpload::GENERAL_EDUCATION}]"
+
+    upload_pdf(faculty_id: TimetableUpload::GENERAL_EDUCATION, department_id: '')
+    upload = TimetableUpload.sole
+    assert_nil upload.department_id
+    get admin_timetable_upload_path(upload), env: ENV_LOCAL
+    assert_match '2026年度 共通教育 前期', response.body
+
+    update_rows(upload, confirmed: upload.rows.to_a, changes: { upload.rows.first => {} })
+    post commit_admin_timetable_upload_path(upload), env: ENV_LOCAL
+    assert_nil Course.find_by!(lecture_code: '610000071').department_id
+  end
+
+  test '共通教育なのに学科が選ばれているときは取り込まない' do
+    assert_no_difference 'TimetableUpload.count' do
+      upload_pdf(faculty_id: TimetableUpload::GENERAL_EDUCATION)
+    end
+    assert_match '学科', flash[:alert]
+  end
+
+  test '学科を間違えて保存した共通教育の講義は、取り込み直すと学科が空に直る' do
+    import_rows([offering_row])
+    TimetableImport::Importer.new([offering_row], year: 2026, department_id: nil).call(apply: true)
+
+    assert_nil Course.offered.sole.department_id
+  end
+
   test 'upload reports a pdf without any course rows' do
     assert_no_difference 'TimetableUpload.count' do
       upload_pdf(rows: [])

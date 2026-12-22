@@ -32,7 +32,7 @@ module Admin
       return redirect_to admin_course_registrations_path, alert: error, status: :see_other if error
 
       upload = TimetableUpload.build_from_pdf(pdf.path, semester: semester, year: upload_year,
-                                                        department_id: params[:department_id],
+                                                        department_id: params[:department_id].presence,
                                                         filename: File.basename(pdf.original_filename))
       redirect_to [:admin, upload], notice: 'PDFを読み取りました。内容をPDFと見比べて、行ごとに確認してください。', status: :see_other
     rescue TimetableImport::PdfLayout::Error => e
@@ -119,7 +119,10 @@ module Admin
     # 学科が実在し、学部も選ばれているならその学部のものであること。
     # JavaScriptが効かない環境では学科が絞られないので、選んだ学部と食い違う組み合わせを
     # そのまま保存しないよう、ここで確かめる。
+    # 共通教育は学科を持たないので、学科が選ばれていないこと。
     def chosen_department?
+      return params[:department_id].blank? if params[:faculty_id] == TimetableUpload::GENERAL_EDUCATION
+
       conditions = { id: params[:department_id] }
       conditions[:faculty_id] = params[:faculty_id] if params[:faculty_id].present?
       Department.exists?(conditions)

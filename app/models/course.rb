@@ -12,7 +12,7 @@ class Course < ApplicationRecord
   has_many :students, through: :student_courses
   has_many :planned_courses, dependent: :restrict_with_error
   # 年度・学科は、便覧由来の科目(年度も学科も持たない)が同じ表に入るため空を許す。
-  # 取り込みの画面では必須なので、PDFから入った講義に空はできない。
+  # PDFから入った講義は年度を必ず持つ。学科が空なのは、共通教育の配当表から入った講義。
   belongs_to :department, optional: true
 
   # 授業時間配当表から入った開講1件の行
