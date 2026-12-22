@@ -1,4 +1,4 @@
-<%# 全学期の一覧（/plan?view=all）。行＝卒業要件の区分、列＝8学期。今の学期以降のマスから科目を追加でき、列の見出しから学期の画面へ移れる %>
+<%# 全学期の一覧（/plan?view=all）。行＝卒業要件の区分、列＝8学期。どの学期のマスからも科目を追加でき、列の見出しから学期の画面へ移れる %>
 <%
   term_records = ->(term) { @enrollments_by_term.fetch(term, []) + @plans_by_term.fetch(term, []) }
   category_of = ->(record) { course_category(record.course.curriculum_key, @courses_by_key) }
@@ -7,16 +7,19 @@
   selectable_by_row = StudentWorkspaceHelper::PLANNER_GROUPS.flat_map { |group| group[:rows] }.to_h do |row|
     [row[:id], row_catalogue_courses(row, @curriculum.fetch('courses'), @unavailable_keys).last]
   end
+  unplaced_credit = term_credits(@unplaced_enrollments, [], @courses_by_key)
   current_column = 'bg-indigo-50/50'
 %>
-<div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden" data-overview data-controller="overview-add">
-  <div class="px-4 sm:px-6 py-4 border-b border-slate-100 flex items-start justify-between gap-3">
+<%# スクロールしても、見出し・列の見出し・区分の区切りを画面に残す（application.css の .plan-table） %>
+<div class="plan-table plan-table-wide bg-white rounded-2xl border border-slate-200/80 shadow-xs" data-overview data-controller="overview-add pinned-header">
+  <div class="plan-table-heading bg-white px-4 sm:px-6 py-4 border-b border-slate-100 flex items-start justify-between gap-3" data-pinned-header-target="heading">
     <div>
       <h2 class="text-base font-bold text-slate-900">全学期の一覧</h2>
       <p class="text-xs text-slate-500 mt-0.5" data-term-credits>
         修得 <%= credit_number(overall_credit[:earned]) %>単位
-        <% if overall_credit[:current].positive? %> ・ 履修中 <%= credit_number(overall_credit[:current]) %>単位<% end %>
-        <% if overall_credit[:planned].positive? %> ・ 予定 <%= credit_number(overall_credit[:planned]) %>単位<% end %>
+        <% unsettled_credits(credits_of_term.merge(nil => unplaced_credit)).each do |label, credits| %>
+          <% if credits.positive? %> ・ <%= label %> <%= credit_number(credits) %>単位<% end %>
+        <% end %>
       </p>
       <p class="text-[11px] text-slate-400 mt-1">列の見出しを押すと、その学期の画面に移ります。</p>
     </div>
@@ -27,17 +30,18 @@
     </div>
   </div>
 
-  <div class="overflow-x-auto">
-    <table class="w-full border-collapse text-left table-fixed min-w-[1080px]">
+  <div class="plan-table-scroll">
+    <table class="w-full text-left table-fixed">
       <colgroup>
-        <col class="w-48">
+        <col class="w-[17%]">
         <% @terms.each do %><col><% end %>
       </colgroup>
-      <thead>
-        <tr class="bg-slate-50/90 border-b border-slate-200 text-xs font-bold text-slate-600">
-          <th class="py-3 px-3 border-r border-slate-200">卒業要件区分</th>
+      <thead data-pinned-header-target="columns">
+        <tr class="text-xs font-bold text-slate-600">
+          <th class="py-3 px-3 bg-slate-50 border-r border-slate-200">卒業要件区分</th>
           <% @terms.each do |term| %>
-            <th class="py-2 px-1.5 border-r border-slate-100 last:border-r-0 <%= current_column if term == @current_term %>">
+            <%# 固定した見出しの下を行が通るので、透けない色にする %>
+            <th class="py-2 px-1.5 border-r border-slate-100 last:border-r-0 <%= term == @current_term ? 'bg-indigo-50' : 'bg-slate-50' %>">
               <%= link_to plan_path(term: term_param(term), pane: ('catalogue' if @catalogue_open)), class: 'block rounded-md px-1 py-1 text-indigo-700 hover:bg-indigo-50 hover:underline',
                                                           data: { overview_term: term_param(term) } do %>
                 <%= term_label(term) %> ›
@@ -49,10 +53,10 @@
           <% end %>
         </tr>
       </thead>
-      <tbody class="divide-y divide-slate-200 text-[11px]">
+      <tbody class="text-[11px]">
         <% StudentWorkspaceHelper::PLANNER_GROUPS.each do |group| %>
-          <tr class="bg-slate-100/80 border-y border-slate-200" data-planner-group="<%= group[:id] %>">
-            <td colspan="<%= @terms.size + 1 %>" class="py-2 px-3 font-bold text-slate-800 text-xs uppercase tracking-wider">
+          <tr class="plan-table-group" data-planner-group="<%= group[:id] %>">
+            <td colspan="<%= @terms.size + 1 %>" class="py-2 px-3 bg-slate-100 font-bold text-slate-800 text-xs uppercase tracking-wider">
               <%= group[:title] %>
               <span class="ml-2 font-semibold normal-case tracking-normal text-[11px] text-slate-600">領域要件: <%= group[:req] %>単位以上</span>
             </td>
@@ -79,15 +83,16 @@
                     data-overview-cell="<%= "#{row[:id]}:#{term_param(term)}" %>">
                   <div class="space-y-1">
                     <% cell_records.call(term, row[:categories]).each do |record| %>
-                      <%= render 'plans/overview_card', record: record %>
+                      <%= render 'plans/overview_card', record: record, phase: term_phase(term) %>
                     <% end %>
-                    <% if selectable_in_row.any? && @open_terms.include?(term) %>
+                    <% if selectable_in_row.any? %>
                       <%# 追加・検索のボタンは見た目をそろえる（白地・灰色の実線、触ると藍色）。点線はカードの「まだ決まっていない」に使うので使わない %>
                       <button type="button"
                               data-action="overview-add#open"
                               data-overview-add-row-param="<%= row[:id] %>"
                               data-overview-add-term-param="<%= term_param(term) %>"
                               data-overview-add-term-label-param="<%= term_label(term) %>"
+                              data-overview-add-submit-label-param="<%= added_state_label(term_phase(term)) %>として追加"
                               data-overview-add-button="<%= "#{row[:id]}:#{term_param(term)}" %>"
                               aria-label="<%= row[:name] %>の科目を<%= term_label(term) %>に追加"
                               class="w-full min-h-7 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 transition cursor-pointer">
@@ -102,8 +107,8 @@
         <% end %>
 
         <% if @terms.any? { |term| unmapped_records.call(term).any? } %>
-          <tr class="bg-slate-100/80 border-y border-slate-200">
-            <td colspan="<%= @terms.size + 1 %>" class="py-2 px-3 font-bold text-slate-700 text-xs">その他・卒業算入対象外</td>
+          <tr class="plan-table-group" data-planner-group="unmapped">
+            <td colspan="<%= @terms.size + 1 %>" class="py-2 px-3 bg-slate-100 font-bold text-slate-700 text-xs">その他・卒業算入対象外</td>
           </tr>
           <tr class="align-top" data-planner-row="unmapped">
             <th class="p-3 border-r border-slate-200 bg-slate-50/30">
@@ -114,7 +119,7 @@
               <td class="p-1.5 border-r border-slate-100 last:border-r-0 <%= current_column if term == @current_term %>">
                 <div class="space-y-1">
                   <% unmapped_records.call(term).each do |record| %>
-                    <%= render 'plans/overview_card', record: record %>
+                    <%= render 'plans/overview_card', record: record, phase: term_phase(term) %>
                   <% end %>
                 </div>
               </td>

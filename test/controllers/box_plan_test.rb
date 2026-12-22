@@ -39,7 +39,24 @@ class BoxPlanTest < ActionDispatch::IntegrationTest
     assert_select "[data-box-group='#{@language.id}']", text: /外国語/
     assert_select "[data-box-row='#{@first.id}']", text: /第一外国語/
     assert_select "[data-box-row='#{@language.id}']", count: 0
-    assert_select '[data-box-overall]', text: /必要: 124単位以上.*不足・あと124単位/m
+    assert_select '[data-box-overall]', text: /必要 124.*不足・あと124単位/m
+  end
+
+  test '講義を入れない親の区分は、子の行をまとめて縦に伸ばし、区分の深さの数だけ区分名の列を分ける' do
+    major = @set.nodes.create!(name: '専門', required_credits: 30)
+    elective = @set.nodes.create!(name: '選択', parent: major, required_credits: 10)
+    advanced = @set.nodes.create!(name: 'アドバンスト', parent: elective)
+    @set.nodes.create!(name: '関連', parent: elective, max_credits: 4)
+
+    { plan_path(term: '1-後期') => 'data-box-row', plan_path(view: 'all') => 'data-box-overview-row' }.each do |path, row|
+      get path
+      assert_select 'thead th[colspan="2"]', text: '卒業要件区分'
+      assert_select "th[rowspan='2'][data-box-group='#{elective.id}']", text: /選択/
+      assert_select "[data-box-group='#{elective.id}']", count: 1
+      assert_select "th[rowspan='2'][data-box-group='#{elective.id}']", text: /必要 10/
+      assert_select "[#{row}='#{advanced.id}'] th[colspan='1']", text: /アドバンスト/
+      assert_select "[#{row}='#{@first.id}'] th[colspan='2']", text: /第一外国語/
+    end
   end
 
   test '「＋ 講義を追加」を押した区分だけに、取り込んだ講義の一覧が出る' do
@@ -60,7 +77,25 @@ class BoxPlanTest < ActionDispatch::IntegrationTest
     get plan_path(term: '1-後期')
     assert_select "[data-box-row='#{@first.id}'] [data-plan]", text: /大学英語/
     assert_select "[data-box-row='#{@first.id}'] th", text: /予定 4.*必要 8/m
-    assert_select "[data-box-group='#{@language.id}']", text: /領域要件: 12単位以上.*6 単位.*不足・あと6単位/m
+    assert_select "[data-box-group='#{@language.id}']", text: /予定 6.*必要 12.*不足・あと6単位/m
+  end
+
+  test '状態は選べず、カードは予定として出し、状態を送っても履修履歴に移さない' do
+    add(@english, @first)
+    plan = @student.planned_courses.find_by!(course: @english)
+
+    get plan_path(term: '1-後期')
+    assert_select "[data-plan='#{plan.id}'][data-card-state=planned]"
+    assert_select "[data-plan='#{plan.id}'] select[name=status]", count: 0
+
+    patch plan_course_path(plan), params: { status: 'completed', term: '1-後期' }
+    assert PlannedCourse.exists?(plan.id)
+    assert_equal 0, @student.student_courses.count
+  end
+
+  test '過去の学期にはまだ入れられない' do
+    add(@english, @first, term: '1-前期')
+    assert_equal 0, @student.planned_courses.count
   end
 
   test '一番下でない区分や、ほかの卒業要件の区分には入れられない' do
@@ -80,7 +115,7 @@ class BoxPlanTest < ActionDispatch::IntegrationTest
 
     get plan_path(term: '1-後期')
     assert_select '#unboxed-heading', text: '区分に入っていない講義'
-    assert_select '[data-box-overall]', text: /見込み算入: 0 単位/
+    assert_select '[data-box-overall]', text: /修得 0.*必要 124/m
   end
 
   test '一覧では、区分ごとに学期の列へ講義が並ぶ' do
@@ -118,12 +153,11 @@ class BoxPlanTest < ActionDispatch::IntegrationTest
     assert_select '[data-assessment=total][data-status=satisfied]'
   end
 
-  test '便覧のJSONが無い年度の学生が、マイページを開くと、履修計画表へ移り、準備中と出す' do
+  test '便覧のJSONが無い年度の学生も、マイページを開け、公式資料の欄だけを出さない' do
     get profile_path
-    assert_redirected_to plan_path
-    follow_redirect!
     assert_response :success
-    assert_select '[role=status]', text: /準備中/
+    assert_select 'h2', text: '所属・カリキュラム基準'
+    assert_select '#sources', count: 0
   end
 
   test '上限を超えて講義を入れても止めず、算入されない単位を注意として出す' do

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# 履修計画表。便覧から科目を検索して予定に追加できる。
+# 履修計画表。便覧から科目を検索して、どの学期にも追加できる。
 # 手作りの卒業要件がある学生には、行をその区分(箱)にした計画表を出す(BoxPlan)。
 class PlansController < ApplicationController
   include StudentWorkspace
@@ -34,8 +34,6 @@ class PlansController < ApplicationController
     @term = selected_term
     @terms = TERMS
     @term_year = term_year(@term)
-    @term_open = term_open?(@term)
-    @open_terms = TERMS.select { |term| term_open?(term) }
     # 学期のボタンに各学期の単位を出すため、全学期ぶんを学期ごとに分けておく
     @enrollments_by_term = @enrollments.group_by { |enrollment| term_of(enrollment) }
     @plans_by_term = @plans.group_by { |plan| term_of(plan) }
@@ -45,12 +43,9 @@ class PlansController < ApplicationController
   end
 
   # 学期の画面では、表示する学期（term）。
-  # 一覧では、便覧のパネルから追加する先の学期（add_to）。今の学期以降だけ選べて、選んでいなければ今の学期。
+  # 一覧では、便覧のパネルから追加する先の学期（add_to）。選んでいなければ今の学期。
   def selected_term
-    return parse_term(params[:term]) || @current_term unless @overview
-
-    term = parse_term(params[:add_to])
-    term && term_open?(term) ? term : @current_term
+    parse_term(@overview ? params[:add_to] : params[:term]) || @current_term
   end
 
   # 追加・削除のフォームや、パネルの中のリンクに持たせる項目。

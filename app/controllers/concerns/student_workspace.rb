@@ -9,6 +9,12 @@ module StudentWorkspace
   # 学期は { grade: 2, semester: '後期' } で表し、1年前期〜4年後期を時系列順に並べる。
   SEMESTERS = %w[前期 後期].freeze
   TERMS = (1..4).flat_map { |grade| SEMESTERS.map { |semester| { grade: grade, semester: semester } } }.freeze
+  # 学期ごとに選べる履修の状態。予定（planned_courses）は、今の学期では registered（履修中）と同じに扱う。
+  TERM_STATUSES = { past: %w[completed failed], current: %w[registered completed failed], future: [] }.freeze
+  # 1学期の単位の上限。画面には名目上の上限（24）を出し、実際に止めるのは MAX_TERM_CREDITS を超えるとき。
+  # 夜間の学生なども使うので、名目上の上限より余裕を持たせている。
+  NOMINAL_TERM_CREDITS = 24
+  MAX_TERM_CREDITS = 40
   TERM_PARAM = /\A(?<grade>[1-4])-(?<semester>前期|後期)\z/
 
   included do
@@ -16,6 +22,7 @@ module StudentWorkspace
     include StudentOnly
 
     before_action :load_workspace
+    helper_method :term_phase
   end
 
   private
@@ -80,9 +87,13 @@ module StudentWorkspace
   end
 
   def planned_entry(plan)
-    course = @courses_by_key[plan.course.curriculum_key]
-    credits = course ? course.fetch('credits') : plan.course.credits
-    { key: plan.course.curriculum_key, credits: credits, approved: nil, name: plan.course.name }
+    { key: plan.course.curriculum_key, credits: course_credits(plan.course), approved: nil, name: plan.course.name }
+  end
+
+  # 科目の単位。便覧にある科目は便覧の値を使う。どちらにも無ければ nil（未確認）。
+  def course_credits(course)
+    catalogue = @courses_by_key[course.curriculum_key]
+    catalogue ? catalogue.fetch('credits') : course.credits
   end
 
   # URL の "2-後期" を学期にする。読めない値は nil。
@@ -110,7 +121,16 @@ module StudentWorkspace
 
   def term_year(term) = @student.admission_year + term[:grade] - 1
 
-  # 予定を追加できるのは今の学期とそれ以降。
-  def term_open?(term) = TERMS.index(term) >= TERMS.index(current_term)
+  # 箱の計画表(BoxPlan)で予定を追加できるのは、今の学期とそれ以降。
+  def term_open?(term) = term_phase(term) != :past
+
+  # 今の学期から見た時期。選べる状態と、画面に出す状態の名前がこれで決まる。
+  def term_phase(term)
+    case TERMS.index(term) <=> TERMS.index(current_term)
+    when -1 then :past
+    when 0 then :current
+    else :future
+    end
+  end
 end
 

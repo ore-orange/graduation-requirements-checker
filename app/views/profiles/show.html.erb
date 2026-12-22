@@ -48,7 +48,8 @@
       </dl>
     </div>
 
-    <!-- 履修要項・出典リンク -->
+    <!-- 履修要項・出典リンク（便覧のJSONがある学生だけ） -->
+    <% if @curriculum %>
     <div id="sources" class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6" aria-labelledby="sources-heading">
       <h3 id="sources-heading" class="text-base font-bold text-slate-900">学生便覧・授業科目表（公式資料）</h3>
       <p class="mt-1 text-xs leading-5 text-slate-500">
@@ -76,5 +77,6 @@
         <% end %>
       </ul>
     </div>
+    <% end %>
   </main>
 </div>
