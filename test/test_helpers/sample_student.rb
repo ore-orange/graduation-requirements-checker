@@ -25,7 +25,7 @@ class SampleStudent
     enrollments = JSON.parse(Rails.root.join(ENROLLMENTS_PATH).read).fetch('enrollments')
 
     ActiveRecord::Base.transaction do
-      courses = import_courses(curriculum.fetch('courses'))
+      courses = import_courses(curriculum.fetch('courses'), enrollments)
       student = find_or_create_student
       import_enrollments(student, courses, enrollments)
       student
@@ -33,15 +33,37 @@ class SampleStudent
   end
 
   class << self
+    # 便覧の科目を、その年度・学期に講義登録された状態にする。もう1件あればそれを返す
+    def offer(number, year:, semester:)
+      entry = CurriculumRepository.find(curriculum: CURRICULUM, admission_year: ADMISSION_YEAR)
+                                  .fetch('courses').find { |course| course['number'] == number }
+      Course.offered.find_or_create_by!(course_number: number, year: year, semester: semester) do |course|
+        course.assign_attributes(name: entry.fetch('name'), credits: entry.fetch('credits'),
+                                 lecture_code: "offer-#{number}")
+      end
+    end
+
     private
 
-    def import_courses(entries)
+    # 便覧の科目すべてを、講義登録された開講として用意する。
+    # 履修記録のある科目は履修した年度・学期、ほかの科目は入学した年度の前期と後期の開講にする。
+    # 計画表はどの学期にも、その学期に開講される講義だけを出すので、前期・後期のどちらにも選べる科目を置く。
+    def import_courses(entries, enrollments)
+      terms = enrollments.to_h { |row| [row.fetch('course_key'), row.values_at('academic_year', 'semester')] }
       entries.to_h do |entry|
-        course = Course.find_or_initialize_by(curriculum_key: entry.fetch('key'))
-        course.update!(course_number: entry.fetch('number'), name: entry.fetch('name'),
-                       credits: entry.fetch('credits'))
-        [course.curriculum_key, course]
+        key = entry.fetch('key')
+        year, semester = terms.fetch(key, [ADMISSION_YEAR, '前期'])
+        course = import_course(entry, "sample-#{key}", year, semester)
+        import_course(entry, "sample-#{key}-後期", ADMISSION_YEAR, '後期') unless terms.key?(key)
+        [key, course]
       end
+    end
+
+    def import_course(entry, lecture_code, year, semester)
+      course = Course.find_or_initialize_by(lecture_code: lecture_code)
+      course.update!(course_number: entry.fetch('number'), name: entry.fetch('name'),
+                     credits: entry.fetch('credits'), year: year, semester: semester)
+      course
     end
 
     def find_or_create_student

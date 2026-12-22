@@ -29,7 +29,7 @@ module TermRecords
     enrollments, plans = [@student.student_courses, @student.planned_courses].map do |records|
       records.includes(:course).select { |record| term_of(record) == term }
     end
-    helpers.term_credits(enrollments, plans, @courses_by_key)[:total]
+    helpers.term_credits(enrollments, plans, @courses_by_number)[:total]
   end
 
   def status_selectable?(term, status)
@@ -38,14 +38,21 @@ module TermRecords
 
   # 修得済み・履修中の記録がある科目か。except には、いま変更している記録を渡す。
   def taken_course?(course, except: nil)
-    @student.student_courses.where(course: course, enrollment_status: BLOCKED_STATUSES).where.not(id: except).exists?
+    @student.student_courses.where(course: same_courses(course), enrollment_status: BLOCKED_STATUSES)
+            .where.not(id: except).exists?
   end
 
-  def planned_course?(course) = @student.planned_courses.exists?(course_id: course.id)
+  def planned_course?(course) = @student.planned_courses.exists?(course: same_courses(course))
+
+  # 同じ科目でも年度・学期ごとに courses の行が違うので、行ではなく科目番号で比べる。
+  # 番号の無い科目どうしは同じ科目か分からないので、その行だけを見る。
+  def same_courses(course)
+    course.course_number.present? ? Course.where(course_number: course.course_number) : course
+  end
 
   # 自由入力の科目は以前に追加された予定だけが残っている。その最後の記録を消したら科目も消す
   def cleanup_custom_course(course)
-    return unless course.curriculum_key.to_s.start_with?('custom:')
+    return unless helpers.custom_course?(course.course_number)
     return if course.planned_courses.exists? || course.student_courses.exists?
 
     course.destroy!

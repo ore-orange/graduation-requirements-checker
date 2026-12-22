@@ -82,10 +82,10 @@ class EnrollmentImportsTest < ActionDispatch::IntegrationTest
     assert_select "input[name='rows[0][course_id]'][value='#{course_for('machine_learning').id}']"
   end
 
-  test '便覧に見つからない科目は、PDFの名前を出して選ばせる' do
+  test '講義登録された科目に見つからない科目は、PDFの名前を出して選ばせる' do
     upload
 
-    assert_select 'li[data-status=not_found]', text: /「便覧にない科目」.*便覧に見つかりませんでした/m
+    assert_select 'li[data-status=not_found]', text: /「便覧にない科目」.*講義登録された科目に見つかりませんでした/m
     assert_select 'li[data-status=not_found] button', text: '科目を選ぶ'
     assert_select 'li[data-status=not_found] input[list=course-choices]'
     assert_select 'datalist#course-choices option[value=?]', '知能326 機械学習'
@@ -114,15 +114,22 @@ class EnrollmentImportsTest < ActionDispatch::IntegrationTest
   end
 
   test '名前の違う科目に決まったときは、PDFの名前も出す' do
-    Course.create!(name: 'べつの名前', credits: 2, year: 2026, semester: '後期', lecture_code: '617099999',
-                   course_number: '知能326')
+    course_for('machine_learning').update!(year: 2026, semester: '後期', lecture_code: '617099999')
     lectures = [Lecture.new(lecture_code: '617099999', name: 'べつの名前', credits: 2)]
     upload(result: Result.new(year: 2026, semester: '後期', lectures: lectures, total_credits: 2))
 
     assert_select 'li[data-status=matched]', text: /知能326 機械学習.*PDFでは「べつの名前」/m
   end
 
-  def course_for(key) = Course.find_by!(curriculum_key: key)
+  # 便覧のキーの科目の、デモの学生と一緒に用意した講義
+  def course_for(key) = Course.find_by!(lecture_code: "sample-#{key}")
+
+  # 同じ科目の、別の年度に講義登録された講義
+  def offer_again(key, year: 2027)
+    course_for(key).dup.tap do |course|
+      course.update!(year: year, semester: '前期', lecture_code: "again-#{key}")
+    end
+  end
 
   def term_records(year: 2026, semester: '後期')
     SampleStudent.student.student_courses.where(academic_year: year, semester: semester)
@@ -179,7 +186,7 @@ class EnrollmentImportsTest < ActionDispatch::IntegrationTest
     end
 
     assert_redirected_to new_enrollment_import_path
-    assert_match '便覧に見つからなかった', flash[:alert]
+    assert_match '講義登録された科目に見つからなかった', flash[:alert]
   end
 
   test '登録すると、その学期の履修中の科目が入れ替わり、計画表のその学期にもどる' do
@@ -221,11 +228,42 @@ class EnrollmentImportsTest < ActionDispatch::IntegrationTest
     assert_not term_records.exists?(course: course_for('information_processing_overview'))
   end
 
+  test '別の年度の講義でも、修得済みの科目は登録しないと出し、送られてきても登録しない' do
+    retaken = offer_again('information_processing_overview')
+    lectures = [Lecture.new(lecture_code: '617016002', name: '情報処理技術概論', credits: 2)]
+    upload(result: Result.new(year: 2026, semester: '後期', lectures: lectures, total_credits: 2))
+    assert_select 'li[data-status=completed]', count: 1
+
+    register_rows([{ register: '1', course_id: retaken.id },
+                   { register: '1', course_id: course_for('machine_learning').id }])
+    assert_equal '3年 後期の履修中の科目を1件登録しました。', flash[:notice]
+    assert_not SampleStudent.student.student_courses.exists?(course: retaken)
+  end
+
+  test '別の年度の講義として将来計画にある科目も、履修中に移すと出して計画から消す' do
+    planned = offer_again('machine_learning', year: 2023)
+    SampleStudent.student.planned_courses.create!(course: planned, academic_year: 2027, semester: '前期')
+    upload
+    assert_select 'li[data-status=matched]', text: /知能326 機械学習.*将来計画から履修中に移します/m
+
+    register(%w[machine_learning])
+
+    assert_empty SampleStudent.student.planned_courses.where(course: planned)
+    assert_match '将来計画にあった1件は、履修中に移しました。', flash[:notice]
+  end
+
+  test '同じ科目の別の年度の講義を2行で選んでも、1件として登録する' do
+    register_rows([{ register: '1', course_id: course_for('machine_learning').id },
+                   { register: '1', course_id: offer_again('machine_learning').id }])
+
+    assert_equal '3年 後期の履修中の科目を1件登録しました。', flash[:notice]
+  end
+
   test '便覧で選べない科目や、正しくない学期が送られてきても保存しない' do
     assert_no_difference ['StudentCourse.count', 'PlannedCourse.count'] do
       register(%w[fusion_intelligent_informatics_intelligent_robotics])
       assert_redirected_to new_enrollment_import_path
-      assert_equal '選んだ科目が便覧に見つからなかったため、登録しませんでした。', flash[:alert]
+      assert_equal '選んだ科目が講義登録された科目に見つからなかったため、登録しませんでした。', flash[:alert]
 
       register_rows([{ course_id: course_for('machine_learning').id }])
       assert_equal '登録する科目が選ばれていません。', flash[:alert]

@@ -20,7 +20,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_010000) do
     t.integer "credits"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.string "curriculum_key"
     t.integer "year"
     t.string "semester"
     t.string "lecture_code"
@@ -31,13 +30,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_010000) do
     t.string "term_type"
     t.bigint "department_id"
     t.index ["course_number"], name: "index_courses_on_course_number"
-    t.index ["curriculum_key"], name: "index_courses_on_curriculum_key", unique: true, where: "(curriculum_key IS NOT NULL)"
     t.index ["department_id"], name: "index_courses_on_department_id"
     t.index ["year", "semester", "lecture_code"], name: "index_courses_on_year_and_semester_and_lecture_code", unique: true, where: "(lecture_code IS NOT NULL)"
     t.check_constraint "credits::numeric >= 0::numeric", name: "courses_nonnegative_credits"
     t.check_constraint "lecture_code IS NULL AND semester IS NULL OR lecture_code IS NOT NULL AND semester IS NOT NULL", name: "courses_offering_pair"
-    t.check_constraint "requirement_type IS NULL OR (requirement_type::text = ANY (ARRAY['必修'::character varying, '選択'::character varying]::text[]))", name: "courses_requirement_type"
-    t.check_constraint "semester IS NULL OR (semester::text = ANY (ARRAY['前期'::character varying, '後期'::character varying]::text[]))", name: "courses_semester"
+    t.check_constraint "requirement_type IS NULL OR (requirement_type::text = ANY (ARRAY['必修'::character varying::text, '選択'::character varying::text]))", name: "courses_requirement_type"
+    t.check_constraint "semester IS NULL OR (semester::text = ANY (ARRAY['前期'::character varying::text, '後期'::character varying::text]))", name: "courses_semester"
     t.check_constraint "year IS NULL OR year >= 1 AND year <= 9999", name: "courses_year_range"
   end
 

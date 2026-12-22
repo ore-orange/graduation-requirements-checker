@@ -27,7 +27,7 @@ curriculum = CurriculumRepository.find(department: 'intelligent_informatics', ad
 | `requirements` | 指定英語・日本語表現法入門・微分積分の二系列・物理の代替科目を識別するrole |
 | `courses` | 科目別の正規キー・番号・名称・単位・区分・必修フラグ・提供コース・言語・role・出典・確認理由・承認条件・選択可否 |
 
-`courses[].key`は、DB連番や名称検索に依存しない明示的な参照キー。`Course.curriculum_key`と対応させる。科目番号や名称が一致するだけでは別科目を同一視しない。
+`courses[].key`は、DB連番や名称検索に依存しない、この文書の中での参照キー（要件から科目を指すのに使う）。DBの`courses`とは`courses[].number`（科目番号）と`Course.course_number`の一致で対応させる。名称が一致するだけでは別科目を同一視しない。`number`が無い科目はDBと対応させられないので、履修計画の選択肢に出ない。
 
 `credits`は一次資料の所定単位で、未確認なら`null`。`review_reason`は未確認の理由。`requires_approval`は学生別の承認確認が必要なことを示す規則であり、承認済みという事実ではない。自コース提供の工学融合等は`selectable: false`とする。
 

@@ -117,7 +117,7 @@ module TimetableImport
     end
 
     test '便覧由来の科目は取り込みに引き当てられない' do
-      catalogue = Course.create!(curriculum_key: 'intro', course_number: '工共100',
+      catalogue = Course.create!(course_number: '工共100',
                                  name: '工学基礎演習', credits: 2)
 
       importer([row]).call(apply: true)
