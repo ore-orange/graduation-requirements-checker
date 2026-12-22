@@ -7,18 +7,22 @@ class TimetableCourseMatcherTest < ActiveSupport::TestCase
   CURRICULUM = {
     'courses' => [
       { 'key' => 'test_machine_learning', 'number' => '知能326', 'name' => '機械学習', 'selectable' => true },
-      { 'key' => 'test_it_practice_2', 'name' => '情報技術演習Ⅱ', 'selectable' => true },
-      { 'key' => 'test_design_practice', 'name' => 'エンジニアリングデザイン演習', 'selectable' => true },
+      { 'key' => 'test_it_practice_2', 'number' => '知能312', 'name' => '情報技術演習Ⅱ', 'selectable' => true },
+      { 'key' => 'test_design_practice', 'number' => '知能313', 'name' => 'エンジニアリングデザイン演習', 'selectable' => true },
       { 'key' => 'test_robotics', 'number' => '知能332', 'name' => '知能ロボット', 'selectable' => true },
       { 'key' => 'test_fusion_robotics', 'number' => '知能983', 'name' => '知能ロボット', 'selectable' => false },
-      { 'key' => 'test_fundamentals_a', 'name' => '電気電子工学基礎', 'selectable' => true },
-      { 'key' => 'test_fundamentals_b', 'name' => '電気電子工学基礎', 'selectable' => true }
+      { 'key' => 'test_fundamentals_a', 'number' => '知能901', 'name' => '電気電子工学基礎', 'selectable' => true },
+      { 'key' => 'test_fundamentals_b', 'number' => '知能902', 'name' => '電気電子工学基礎', 'selectable' => true },
+      { 'key' => 'test_special', 'number' => nil, 'name' => '特別講義', 'selectable' => true },
+      { 'key' => 'test_not_offered', 'number' => '知能399', 'name' => '未登録の科目', 'selectable' => true }
     ]
   }.freeze
 
   setup do
-    @courses = CURRICULUM['courses'].to_h do |course|
-      [course['key'], Course.create!(curriculum_key: course['key'], name: course['name'], credits: 2)]
+    # PDFの学期（2026年度 後期）とは別の学期に講義登録された講義
+    @courses = CURRICULUM['courses'].reject { |course| course['key'] == 'test_not_offered' }.to_h do |course|
+      [course['key'], Course.create!(course_number: course['number'], name: course['name'], credits: 2,
+                                     year: 2025, semester: '前期', lecture_code: "test-#{course['key']}")]
     end
   end
 
@@ -30,13 +34,8 @@ class TimetableCourseMatcherTest < ActiveSupport::TestCase
     TimetableCourseMatcher.new(curriculum: CURRICULUM, year: year, semester: semester).match([lecture]).first
   end
 
-  # 授業時間配当表から入った講義の行。便覧の科目とは別の行で、科目番号でつながる
-  def offered(number, year: 2026, semester: '後期', code: '617027002', name: '機械学習')
-    Course.create!(name: name, credits: 2, year: year, semester: semester, lecture_code: code, course_number: number)
-  end
-
-  test '講義コードの講義の科目番号から、便覧の科目に決まる' do
-    offered('知能326')
+  test '講義コードが、その年度・学期の講義にあればその科目に決まる' do
+    @courses['test_machine_learning'].update!(year: 2026, semester: '後期', lecture_code: '617027002')
 
     result = match(lecture('名前がちがっても', code: '617027002'))
 
@@ -45,17 +44,44 @@ class TimetableCourseMatcherTest < ActiveSupport::TestCase
   end
 
   test 'ほかの年度・学期の講義コードは使わない' do
-    offered('知能326', semester: '前期')
+    @courses['test_machine_learning'].update!(year: 2026, semester: '前期', lecture_code: '617027002')
 
     assert_equal :not_found, match(lecture(nil, code: '617027002')).status
   end
 
-  test '講義の科目番号が便覧の選べる科目になければ、科目名で探す' do
-    offered('知能983')
-    offered(nil, code: '617027003')
+  test '講義コードの科目が便覧の選べる科目でなければ、科目名で探す' do
+    Course.create!(name: '機械学習', credits: 2, year: 2026, semester: '後期', lecture_code: '617027002')
 
     assert_equal @courses['test_machine_learning'], match(lecture('機械学習', code: '617027002')).course
-    assert_equal @courses['test_machine_learning'], match(lecture('機械学習', code: '617027003')).course
+  end
+
+  test '科目名で探した科目は、PDFの年度・学期の講義を優先し、無ければ新しい年度の講義にする' do
+    in_term = offer_again('test_robotics', year: 2026, semester: '後期')
+    newest = offer_again('test_robotics', year: 2027, semester: '前期')
+
+    assert_equal in_term, match(lecture('知能ロボット')).course
+    assert_equal newest, match(lecture('知能ロボット'), year: 2028).course
+  end
+
+  test '同じ科目の講義がいくつあっても、候補は1つとして決まる' do
+    offer_again('test_robotics', year: 2025, semester: '後期')
+
+    assert_equal :matched, match(lecture('知能ロボット')).status
+  end
+
+  test '講義登録されていない科目は、便覧にあっても決まらず、候補にも出ない' do
+    assert_equal :not_found, match(lecture('未登録の科目')).status
+    assert_not_includes matcher.choices.values, '知能399'
+    assert_nil matcher.course_for_text('知能399')
+  end
+
+  test '番号の無い科目は、番号の無い講義があっても決まらない' do
+    assert_equal :not_found, match(lecture('特別講義')).status
+    assert_nil matcher.selectable_course(@courses['test_special'].id)
+  end
+
+  def offer_again(key, year:, semester:)
+    @courses[key].dup.tap { |course| course.update!(year: year, semester: semester, lecture_code: "again-#{year}") }
   end
 
   test '科目名は、半角のIIとローマ数字のⅡ、空白、うしろの組を区別しない' do
@@ -81,12 +107,13 @@ class TimetableCourseMatcherTest < ActiveSupport::TestCase
   def matcher = TimetableCourseMatcher.new(curriculum: CURRICULUM, year: 2026, semester: '後期')
 
   test '選び直しの候補は、選べる科目だけを「番号 名前」の形で並べる' do
-    assert_equal 'test_machine_learning', matcher.choices['知能326 機械学習']
+    assert_equal '知能326', matcher.choices['知能326 機械学習']
     assert_includes matcher.choices, '知能332 知能ロボット'
     assert_not_includes matcher.choices, '知能983 知能ロボット'
-    # 番号のない科目は名前だけ。同じ名前が2つあれば見分けられないので出さない
-    assert_includes matcher.choices, '情報技術演習Ⅱ'
-    assert_not_includes matcher.choices, '電気電子工学基礎'
+    # 同じ名前が2つあっても、番号で見分けられるので出す
+    assert_includes matcher.choices, '知能901 電気電子工学基礎'
+    assert_includes matcher.choices, '知能902 電気電子工学基礎'
+    assert_not_includes matcher.choices, '特別講義'
   end
 
   test '打たれた文字は、候補の形・科目番号・科目名のどれでも科目に決まる' do
@@ -106,6 +133,17 @@ class TimetableCourseMatcherTest < ActiveSupport::TestCase
     assert_equal @courses['test_robotics'], matcher.selectable_course(@courses['test_robotics'].id)
     assert_nil matcher.selectable_course(@courses['test_fusion_robotics'].id)
     assert_nil matcher.selectable_course(nil)
+  end
+
+  test '便覧に無い講義登録の科目も、講義コード・科目名・候補・科目IDのどれでも決まる' do
+    other = Course.create!(course_number: '他学901', name: '他学部の専門科目', credits: 2, year: 2026, semester: '後期',
+                           lecture_code: '617099001')
+
+    assert_equal other, match(lecture('名前がちがっても', code: '617099001')).course
+    assert_equal other, match(lecture('他学部の専門科目', code: '617000009')).course
+    assert_equal '他学901', matcher.choices['他学901 他学部の専門科目']
+    assert_equal other, matcher.course_for_text('他学901')
+    assert_equal other, matcher.selectable_course(other.id)
   end
 
   test '便覧にない科目や、名前を読めなかった講義は見つからない' do

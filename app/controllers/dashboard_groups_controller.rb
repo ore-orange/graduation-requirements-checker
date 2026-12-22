@@ -15,7 +15,7 @@ class DashboardGroupsController < ApplicationController
     load_plans
     @assessment = assess
     @metrics = DashboardMetrics.new(assessment: @assessment, enrollments: @enrollments,
-                                    plans: @plans, courses_by_key: @courses_by_key)
+                                    plans: @plans, courses_by_number: @courses_by_number)
     @missing_courses = missing_courses
     render layout: false
   end
@@ -36,7 +36,7 @@ class DashboardGroupsController < ApplicationController
     names = check&.missing_courses.to_a
     return [] if names.empty?
 
-    by_name = @courses_by_key.values.index_by { |course| course.fetch('name') }
+    by_name = @courses_by_number.values.index_by { |course| course.fetch('name') }
     pairs = names.map { |name| [by_name.dig(name, 'number'), name] }
     grades = Course.grade_years_by_course(pairs, department_id: @student.department&.id)
     sort_by_grade(pairs.map { |number, name| missing_course_row(name, grades.fetch([number, name], [])) })

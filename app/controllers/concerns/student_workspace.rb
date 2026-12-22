@@ -38,7 +38,9 @@ module StudentWorkspace
     # 手作りの卒業要件があれば、履修計画表はその区分(箱)で出す。便覧のJSONは無くてもよい。
     @requirement_set = @student.requirement_set
     @curriculum = @requirement_set ? optional_curriculum : @student.curriculum
-    @courses_by_key = (@curriculum ? @curriculum.fetch('courses') : []).index_by { |course| course.fetch('key') }
+    # 番号の無い便覧の科目は入れない。入れると、番号の無い講義がすべてその科目とみなされる
+    @courses_by_number = (@curriculum ? @curriculum.fetch('courses') : []).select { |course| course['number'].present? }
+                                                                          .index_by { |course| course['number'] }
   end
 
   def optional_curriculum
@@ -53,6 +55,23 @@ module StudentWorkspace
     return if @curriculum
 
     redirect_to plan_path, notice: 'この入学年度の卒業ダッシュボードは準備中です。履修計画表で、講義を卒業要件の区分に入れられます。'
+  end
+
+  # 学期（前期・後期）ごとの、計画表で選べる講義。講義登録された講義から作り、科目名・単位などもそこから取る。
+  # 便覧からは「区分とその対象の科目番号」だけを使う。便覧で選べない科目（自コースの工学融合など）は除く。
+  def plannable_offerings_by_semester
+    @plannable_offerings_by_semester ||= Course.offerings_by_semester.transform_values do |courses|
+      courses.select { |course| plannable_category(course.course_number) }
+    end
+  end
+
+  # 計画表で予定に入れるときの区分。便覧に番号があればその区分、無ければ専門科目（自由）。
+  # 便覧にあっても選べない科目は nil。
+  def plannable_category(number)
+    return Course::FREE_ELECTIVE_CATEGORY if Course.free_elective_number?(number, @courses_by_number)
+
+    course = @courses_by_number[number]
+    course['category'] if course&.fetch('selectable', false) == true
   end
 
   def enrollments
@@ -73,20 +92,23 @@ module StudentWorkspace
   def assess
     unresolved = @other_enrollments.select { |enrollment| enrollment.enrollment_status == 'unknown' }
     GraduationAssessment.new(curriculum: @curriculum).call(
-      completed: @completed.map(&:assessment_entry),
-      registered: @current.map(&:assessment_entry),
+      completed: assessment_entries(@completed),
+      registered: assessment_entries(@current),
       planned: @plans.map { |plan| planned_entry(plan) },
-      unresolved: unresolved.map(&:assessment_entry)
+      unresolved: assessment_entries(unresolved)
     )
   end
 
+  def assessment_entries(enrollments) = enrollments.map { |enrollment| enrollment.assessment_entry(@courses_by_number) }
+
   def planned_entry(plan)
-    { key: plan.course.curriculum_key, credits: course_credits(plan.course), approved: nil, name: plan.course.name }
+    plan.course.assessment_identity(@courses_by_number)
+        .merge(credits: course_credits(plan.course), approved: nil, name: plan.course.name)
   end
 
   # 科目の単位。便覧にある科目は便覧の値を使う。どちらにも無ければ nil（未確認）。
   def course_credits(course)
-    catalogue = @courses_by_key[course.curriculum_key]
+    catalogue = @courses_by_number[course.course_number]
     catalogue ? catalogue.fetch('credits') : course.credits
   end
 

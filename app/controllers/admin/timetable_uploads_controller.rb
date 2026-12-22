@@ -14,7 +14,7 @@ module Admin
     def show
       @preview = @upload.preview if @upload.all_confirmed?
       @rows = @upload.rows
-      @row_errors = flash[:row_errors] || {}
+      @row_errors = row_errors(flash[:error_rows])
     end
 
     # PDFと見比べるための、取り込んだPDFのページ画像
@@ -32,10 +32,10 @@ module Admin
       return redirect_to admin_course_registrations_path, alert: error, status: :see_other if error
 
       upload = TimetableUpload.build_from_pdf(pdf.path, semester: semester, year: upload_year,
-                                                        department_id: params[:department_id],
+                                                        department_id: params[:department_id].presence,
                                                         filename: File.basename(pdf.original_filename))
       redirect_to [:admin, upload], notice: 'PDFを読み取りました。内容をPDFと見比べて、行ごとに確認してください。', status: :see_other
-    rescue TimetableImport::PdfParser::Error => e
+    rescue TimetableImport::PdfLayout::Error => e
       redirect_to admin_course_registrations_path, alert: e.message, status: :see_other
     end
 
@@ -52,7 +52,7 @@ module Admin
       @upload.add_row_after(params[:after_row_id]) if params[:operation] == 'add_row'
       @upload.rows.find_by(id: params[:destroy_row_id])&.destroy!
       unless result.failures.empty?
-        flash[:row_errors] = result.failures
+        flash[:error_rows] = error_marks(result.failures)
         flash[:alert] = "確認済みにできない行が#{result.failures.size}行あります。赤い行の内容を直してください。"
       end
       # 同じURLに戻すと、画面全体を読み込み直さず差分だけ反映してスクロール位置を保てる
@@ -70,6 +70,25 @@ module Admin
     end
 
     private
+
+    # 確認済みにできなかった行を、次の画面に伝える印。行の並び順に、赤くする行を「1」、それ以外を「0」で並べた文字列。
+    # flash は Cookie(約4KB)に入るので、理由の文章をそのまま入れると、共通教育のように直す行が多いとあふれる。
+    # 行の数だけの長さにして、理由は表示するときに計算し直す。行を足した・消したあとの並びで作る。
+    def error_marks(failures)
+      @upload.rows.reload.map { |row| failures.key?(row.id.to_s) ? '1' : '0' }.join
+    end
+
+    # error_marks で印の付いた行の、今の理由({ 行ID => 理由の配列 })。直って理由が無くなった行は赤くしない。
+    def row_errors(marks)
+      return {} unless marks.is_a?(String)
+
+      @rows.zip(marks.chars).each_with_object({}) do |(row, mark), errors|
+        next unless mark == '1'
+
+        problems = row.problems
+        errors[row.id.to_s] = problems if problems.any?
+      end
+    end
 
     def load_upload
       @upload = TimetableUpload.includes(:rows).find(params.expect(:id))
@@ -100,7 +119,10 @@ module Admin
     # 学科が実在し、学部も選ばれているならその学部のものであること。
     # JavaScriptが効かない環境では学科が絞られないので、選んだ学部と食い違う組み合わせを
     # そのまま保存しないよう、ここで確かめる。
+    # 共通教育は学科を持たないので、学科が選ばれていないこと。
     def chosen_department?
+      return params[:department_id].blank? if params[:faculty_id] == TimetableUpload::GENERAL_EDUCATION
+
       conditions = { id: params[:department_id] }
       conditions[:faculty_id] = params[:faculty_id] if params[:faculty_id].present?
       Department.exists?(conditions)

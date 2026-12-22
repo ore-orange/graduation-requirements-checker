@@ -38,7 +38,7 @@ class SampleStudentTest < ActiveSupport::TestCase
     entry['credits'] = nil
     student = CurriculumRepository.stub(:find, document) { SampleStudent.load! }
 
-    course = Course.find_by!(curriculum_key: key)
+    course = Course.find_by!(lecture_code: "sample-#{key}")
     assert_nil course.course_number
     assert_nil course.credits
     current = student.student_courses.create!(course: course, academic_year: 2025, enrollment_status: 'registered')

@@ -33,7 +33,7 @@ module TimetableImport
       course = Course.offered.sole
       assert_equal ['工共100', 2, '610000071'], [course.course_number, course.credits, course.lecture_code]
       assert_equal [1], course.grade_years
-      assert_equal [2, 3], course.periods
+      assert_equal '2・3', course.periods
       assert_equal %w[前期 必修 金 1Q], [course.semester, course.requirement_type, course.weekday, course.term_type]
     end
 
@@ -42,8 +42,17 @@ module TimetableImport
 
       course = Course.offered.sole
       assert_nil course.weekday
-      assert_equal [], course.periods
+      assert_nil course.periods
       assert_equal [2, 3, 4], course.grade_years
+    end
+
+    test 'stores weekdays and periods as the timetable writes them' do
+      importer([row('曜日' => '月/水', '時限' => '3/2'),
+                row('講義コード' => '610000072', '曜日' => '金', '時限' => '3/4－前半'),
+                row('講義コード' => '610000073', '曜日' => 'その他', '時限' => 'その他', '開講区分' => '集中')]).call(apply: true)
+
+      assert_equal [%w[月/水 3/2], %w[金 3/4－前半], %w[その他 その他]],
+                   Course.offered.order(:lecture_code).pluck(:weekday, :periods)
     end
 
     test '同じ年度・学期・講義コードの取り込みは変更がなければ変更なしになる' do
@@ -108,7 +117,7 @@ module TimetableImport
     end
 
     test '便覧由来の科目は取り込みに引き当てられない' do
-      catalogue = Course.create!(curriculum_key: 'intro', course_number: '工共100',
+      catalogue = Course.create!(course_number: '工共100',
                                  name: '工学基礎演習', credits: 2)
 
       importer([row]).call(apply: true)

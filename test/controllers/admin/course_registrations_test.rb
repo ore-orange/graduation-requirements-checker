@@ -12,32 +12,29 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     sign_in_as(User.create!(email: 'course-registrar@example.test', password: 'a-test-password', admin: true))
   end
 
-  # gsの出力と同じ形の座標付きXML。1科目ぶん。
-  def timetable_xml(periods: '2・3')
-    cells = { 64 => '610000071', 107 => '工共100', 167 => '工学基礎演習', 250 => '2', 310 => '必', 477 => '1',
-              505 => '金', 523 => periods, 686 => '1Q' }
-    spans = cells.map { |left, text| span(text, left, 153) } + [span('(許可コード)', 723, 124)]
-    "<page>\n#{spans.join("\n")}\n</page>\n"
-  end
+  # PDFから読み取った1科目ぶんの行(TimetableImport::TimetableRows.read が返す形)。
+  PARSED_ROW = { '学期' => '前期', '講義コード' => '610000071', '科目番号' => '工共100', '科目名' => '工学基礎演習',
+                 '単位' => '2', '必修選択' => '必修', '受講年次' => '1', '曜日' => '金', '時限' => '2・3',
+                 '開講区分' => '1Q', '備考' => '', '要確認' => '' }.freeze
 
-  def span(text, left, top)
-    chars = text.chars.map { |char| %(<char bbox="#{left} #{top} #{left + 1} #{top}" c="#{CGI.escapeHTML(char)}"/>) }
-    %(<span bbox="#{left} #{top} #{left + (text.size * 5)} #{top}" font="F" size="10">#{chars.join}</span>)
-  end
-
-  def upload_pdf(xml: timetable_xml, content: "%PDF-1.4\nbody", **params)
+  def post_pdf(content, **params)
     file = Tempfile.new(['timetable', '.pdf'])
     file.write(content)
     file.rewind
     upload = Rack::Test::UploadedFile.new(file.path, 'application/pdf')
-    TimetableImport::PdfParser.stub(:extract_xml, xml) do
-      # 画像化(gs)はテストでは動かさない。ページ画像を使うテストは自分で置く。
-      TimetableImport::PageImages.stub(:render, ->(_pdf, _dir) { 0 }) do
-        post admin_timetable_uploads_path, params: upload_params(pdf: upload, **params), env: ENV_LOCAL
-      end
-    end
+    post admin_timetable_uploads_path, params: upload_params(pdf: upload, **params), env: ENV_LOCAL
   ensure
     file&.close!
+  end
+
+  # 読み取りの結果を rows に差し替えて送る。PDFの読み取りそのもののテストは test/lib/timetable_import にある。
+  def upload_pdf(rows: [PARSED_ROW], content: "%PDF-1.4\nbody", **params)
+    TimetableImport::TimetableRows.stub(:read, rows) do
+      # 画像化(gs)はテストでは動かさない。ページ画像を使うテストは自分で置く。
+      TimetableImport::PageImages.stub(:render, ->(_pdf, _dir) { 0 }) do
+        post_pdf(content, **params)
+      end
+    end
   end
 
   # 取り込みのモーダルが送る内容。引数で一部だけ差し替えられる。
@@ -96,7 +93,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     assert_select 'button', text: '講義を追加'
     assert_select 'dialog form input[type=file][accept="application/pdf"]'
     assert_select 'dialog', text: /必ず、読み取った内容をPDFと見比べてください/
-    assert_select 'dialog', text: /知能情報コースの授業時間配当表にのみ対応/
+    assert_select 'dialog', text: /工学部（知能情報コース・工学共通科目・工学融合科目）と共通教育（昼間）の授業時間配当表に対応/
   end
 
   test 'upload parses the pdf into unconfirmed rows without touching courses' do
@@ -215,7 +212,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
   # 便覧の科目は年度も講義コードも持たない。これだけで一覧を出すと空の行が並ぶので、
   # 「保存された講義」の有無は取り込んだ講義で判断する。
   test '便覧の科目しか無いときは、保存された講義が無い案内を出す' do
-    Course.create!(curriculum_key: 'intro', course_number: 'T1234', name: '便覧の科目', credits: 2)
+    Course.create!(course_number: 'T1234', name: '便覧の科目', credits: 2)
 
     get admin_course_registrations_path, env: ENV_LOCAL
 
@@ -224,7 +221,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
   end
 
   test '取り込んだ講義があれば、便覧の科目も一覧に出る' do
-    Course.create!(curriculum_key: 'intro', course_number: 'T1234', name: '便覧の科目', credits: 2)
+    Course.create!(course_number: 'T1234', name: '便覧の科目', credits: 2)
     import_rows([offering_row(lecture_code: 'k001', name: '情報処理概論', course_number: '工共100')])
 
     get admin_course_registrations_path, env: ENV_LOCAL
@@ -234,7 +231,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
   end
 
   test '便覧の科目の行は、年度・学期・学部学科が「—」で出る' do
-    Course.create!(curriculum_key: 'intro', course_number: 'T1234', name: '便覧の科目', credits: 2)
+    Course.create!(course_number: 'T1234', name: '便覧の科目', credits: 2)
     import_rows([offering_row(lecture_code: 'k001', name: '情報処理概論', course_number: '工共100')])
 
     get admin_course_registrations_path, env: ENV_LOCAL
@@ -302,11 +299,60 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test '共通教育を選ぶと、学科が空のまま取り込んで保存できる' do
+    get admin_course_registrations_path, env: ENV_LOCAL
+    assert_select "form[method=post] select[name=faculty_id] option[value=#{TimetableUpload::GENERAL_EDUCATION}]"
+
+    upload_pdf(faculty_id: TimetableUpload::GENERAL_EDUCATION, department_id: '')
+    upload = TimetableUpload.sole
+    assert_nil upload.department_id
+    get admin_timetable_upload_path(upload), env: ENV_LOCAL
+    assert_match '2026年度 共通教育 前期', response.body
+
+    update_rows(upload, confirmed: upload.rows.to_a, changes: { upload.rows.first => {} })
+    post commit_admin_timetable_upload_path(upload), env: ENV_LOCAL
+    assert_nil Course.find_by!(lecture_code: '610000071').department_id
+  end
+
+  test '一覧は、共通教育の講義の学部・学科を「共通教育」と出し、共通教育だけにしぼりこめる' do
+    import_rows([offering_row(lecture_code: '610000072', name: '工学の講義')])
+    TimetableImport::Importer.new([offering_row(name: '大学英語')], year: 2026, department_id: nil).call(apply: true)
+
+    get admin_course_registrations_path(faculty_id: TimetableUpload::GENERAL_EDUCATION), env: ENV_LOCAL
+
+    assert_select 'form[method=get] select[name=faculty_id] option[selected]', text: '共通教育（学科なし）'
+    assert_select 'td', text: '大学英語'
+    assert_select 'td', text: '共通教育'
+    assert_select 'td', text: '工学の講義', count: 0
+  end
+
+  test '共通教育なのに学科が選ばれているときは取り込まない' do
+    assert_no_difference 'TimetableUpload.count' do
+      upload_pdf(faculty_id: TimetableUpload::GENERAL_EDUCATION)
+    end
+    assert_match '学科', flash[:alert]
+  end
+
+  test '学科を間違えて保存した共通教育の講義は、取り込み直すと学科が空に直る' do
+    import_rows([offering_row])
+    TimetableImport::Importer.new([offering_row], year: 2026, department_id: nil).call(apply: true)
+
+    assert_nil Course.offered.sole.department_id
+  end
+
   test 'upload reports a pdf without any course rows' do
     assert_no_difference 'TimetableUpload.count' do
-      upload_pdf(xml: "<page>\n</page>")
+      upload_pdf(rows: [])
     end
     assert_match '科目の行を見つけられません', flash[:alert]
+  end
+
+  test 'upload reports a pdf that cannot be read, without replacing the reader' do
+    assert_no_difference 'TimetableUpload.count' do
+      post_pdf("%PDF-1.4\nこれは壊れたPDF")
+    end
+    assert_redirected_to admin_course_registrations_path
+    assert_match 'PDFを読み取れませんでした', flash[:alert]
   end
 
   test 'fixed-value fields are selects, the period is free input, and the page has one save button in the footer' do
@@ -315,10 +361,12 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
 
     get admin_timetable_upload_path(upload), env: ENV_LOCAL
 
-    %w[requirement_type grade_text weekday term_type].each do |field|
+    %w[requirement_type grade_text term_type].each do |field|
       assert_select "select[name='rows[#{row.id}][#{field}]']"
     end
-    assert_select "[data-controller=combobox] input[name='rows[#{row.id}][period_text]']"
+    %w[weekday period_text].each do |field|
+      assert_select "[data-controller=combobox] input[name='rows[#{row.id}][#{field}]']"
+    end
     assert_select '[data-controller=combobox] li[data-value="3・4・5"]'
     assert_select "input[type=number][name='rows[#{row.id}][credits]']"
     assert_select 'button', text: '保存する', count: 1
@@ -326,6 +374,19 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     assert_select 'thead.sticky'
     assert_select 'form#rows-form'
     assert_select 'p', text: /必ず、PDFと見比べて内容を確認してください/
+  end
+
+  test 'every term type the reader accepts can be chosen, so a 3Q row is not shown as outside the choices' do
+    upload_pdf(rows: [PARSED_ROW.merge('開講区分' => '3Q')])
+    row = TimetableUpload.order(:id).last.rows.first
+
+    get admin_timetable_upload_path(TimetableUpload.order(:id).last), env: ENV_LOCAL
+
+    select = "select[name='rows[#{row.id}][term_type]']"
+    assert_select "#{select} option", text: '3Q'
+    assert_select "#{select} option[selected]", text: '3Q'
+    assert_select "#{select} option", text: /選択肢にありません/, count: 0
+    TimetableImport::TimetableRows::TERM_TYPES.each { |term| assert_select "#{select} option", text: term }
   end
 
   test 'cannot commit until every row is confirmed' do
@@ -384,7 +445,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     assert_select '[role=alert][data-controller=toast]', text: /確認済みにできない行が1行/
     assert_select '[role=alert][data-toast-auto-dismiss-value]', 0
     assert_select "tbody#row-#{row.id}.bg-red-50"
-    assert_select "tbody#row-#{row.id} td", text: /時限は「2・3」のように/
+    assert_select "tbody#row-#{row.id} td", text: /時限は「2」「3・4」/
   end
 
   test 'the period can be set freely, including a run of three that is not among the suggestions' do
@@ -397,7 +458,29 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     assert_predicate row, :confirmed
 
     post commit_admin_timetable_upload_path(upload), env: ENV_LOCAL
-    assert_equal [3, 4, 5], Course.find_by!(lecture_code: '610000071').periods
+    assert_equal '3・4・5', Course.find_by!(lecture_code: '610000071').periods
+  end
+
+  test 'a course number typed in full width is saved in half width' do
+    upload = create_upload
+    row = upload.rows.first
+
+    update_rows(upload, changes: { row => { 'course_number' => 'GH０１' } }, confirmed: [row])
+
+    assert_equal 'GH01', row.reload.course_number
+  end
+
+  test 'a grade range typed as written in the pdf is saved as a list' do
+    upload = create_upload
+    row = upload.rows.first
+
+    update_rows(upload, changes: { row => { 'grade_text' => '1～4' } }, confirmed: [row])
+
+    assert_equal '1・2・3・4', row.reload.grade_text
+    assert_predicate row, :confirmed
+
+    post commit_admin_timetable_upload_path(upload), env: ENV_LOCAL
+    assert_equal [1, 2, 3, 4], Course.find_by!(lecture_code: '610000071').grade_years
   end
 
   test 'updating says nothing: the row colours and the counter are the feedback' do
@@ -537,7 +620,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
       post commit_admin_timetable_upload_path(upload), env: ENV_LOCAL
     end
     course = Course.find_by!(lecture_code: '610000099')
-    assert_equal [[3, 4, 5], '木', '読み落とした科目'], [course.periods, course.weekday, course.name]
+    assert_equal ['3・4・5', '木', '読み落とした科目'], [course.periods, course.weekday, course.name]
   end
 
   test 'a row id from another upload is not deleted' do
@@ -589,6 +672,33 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     follow_redirect!
     assert_select '[role=alert]', text: /確認済みにできない行が1行あります/
     assert_select "tbody#row-#{broken.id}[data-error-row].bg-red-50"
+  end
+
+  test 'many rows that cannot be confirmed are all shown in red, without overflowing the session cookie' do
+    # 共通教育の配当表で全部の行にチェックを入れると、曜日・時限を直す行が100行を超える
+    upload = create_large_upload(120)
+    rows = upload.rows.to_a
+    rows.each { it.update!(period_text: '4(・5)') }
+
+    update_rows(upload, changes: rows.index_with({}), confirmed: rows)
+    follow_redirect!
+
+    assert_response :success
+    assert_select '[role=alert]', text: /確認済みにできない行が120行あります/
+    assert_select 'tbody[data-error-row].bg-red-50', 120
+    assert_select 'tbody[data-error-row] td', text: /時限は/, minimum: 1
+  end
+
+  test 'a row that was fixed before the screen is shown again is not red' do
+    upload = create_large_upload(3)
+    broken = upload.rows.find_by!(position: 1)
+    broken.update!(period_text: '4(・5)')
+
+    update_rows(upload, changes: { broken => {} }, confirmed: [broken])
+    broken.update!(period_text: '4・5')
+    follow_redirect!
+
+    assert_select 'tbody[data-error-row]', 0
   end
 
   test 'rows that were not sent keep their state' do
