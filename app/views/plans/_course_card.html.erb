@@ -1,0 +1,52 @@
+<%# 科目1件のカード（学期の画面）。予定（planned_courses）と履修履歴（student_courses）の両方に使う %>
+<%# 今の学期と過去の学期では、履修中・履修済み・不合格を選べる。phase は学期の時期で、学期がわからない履修履歴では nil %>
+<%
+  is_plan = record.is_a?(PlannedCourse)
+  state = card_state(record, phase)
+  style = PlansHelper::CARD_STATES.fetch(state)
+  statuses = StudentWorkspace::TERM_STATUSES.fetch(phase, [])
+  custom = custom_course?(record.course.course_number)
+  record_path = is_plan ? plan_course_path(record) : plan_enrollment_path(record)
+%>
+<%= tag.div class: "p-2 rounded-lg border #{style[:card]} shadow-2xs",
+            data: { (is_plan ? :plan : :enrollment) => record.id, course_key: record.course.course_number, card_state: state } do %>
+  <div class="flex items-center justify-between gap-1 text-[10px] font-mono <%= style[:text] %>">
+    <span>
+      <%= custom ? '自由入力' : (record.course.course_number.presence || '番号未設定') %>
+      <%# 状態を選ぶ欄があるカードでは、欄に状態が出るのでここには出さない %>
+      <% if statuses.empty? || state == :custom %>
+        <span class="font-sans font-semibold">(<%= style[:label] %>)</span>
+      <% end %>
+    </span>
+    <span class="font-sans font-bold <%= style[:chip] %> px-1.5 py-0.5 rounded shrink-0"><%= record_credit_label(record, @courses_by_number) %></span>
+  </div>
+  <div class="mt-0.5 flex items-start justify-between gap-1.5">
+    <div class="font-semibold text-slate-800 leading-snug"><%= record.course.name %></div>
+    <% if phase %>
+      <div class="shrink-0">
+        <%= button_to '削除', record_path, method: :delete, params: { term: term_param(@term), **@catalogue_pane_params },
+                      class: 'px-1.5 py-0.5 rounded text-[10px] font-semibold bg-white border border-slate-200 text-slate-500 hover:text-rose-600 hover:border-rose-200 cursor-pointer',
+                      form: { class: 'inline' },
+                      aria: { label: "#{record.course.name}を履修計画から削除" } %>
+      </div>
+    <% end %>
+  </div>
+  <% if statuses.any? %>
+    <%= form_with url: record_path, method: :patch, class: 'mt-1.5' do %>
+      <%= hidden_field_tag :term, term_param(@term), id: nil %>
+      <% @catalogue_pane_params.each do |name, value| %>
+        <%= hidden_field_tag name, value, id: nil %>
+      <% end %>
+      <%# 選ぶとすぐに保存する。欄の色は、選ばれている状態に合わせる %>
+      <% shown_state = select_state(record, statuses) %>
+      <select name="status" aria-label="<%= record.course.name %>の状態" onchange="this.form.requestSubmit()" data-select-state="<%= shown_state %>"
+              class="w-full rounded-md border <%= PlansHelper::STATUS_SELECT_TONES.fetch(shown_state) %> px-1.5 py-1 text-[11px] font-semibold cursor-pointer focus:outline-none focus:border-indigo-500">
+        <% if %i[missing unknown].include?(shown_state) %>
+          <%# 学期が過ぎたのに結果を選んでいない科目など。選べる状態のどれでもないことがわかるようにする %>
+          <option value="" selected disabled><%= PlansHelper::CARD_STATES.fetch(shown_state)[:label] %></option>
+        <% end %>
+        <%= options_for_select(status_options(statuses), selected_status(record)) %>
+      </select>
+    <% end %>
+  <% end %>
+<% end %>

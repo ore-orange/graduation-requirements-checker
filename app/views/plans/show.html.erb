@@ -26,7 +26,8 @@
     <%# スクロールしてもボタン列が動かないよう、止まる位置を最初の位置と同じにする。 %>
     <%# 外側の箱を main の上の余白（pt-6）ぶん上に広げ（-mt-6 pt-6）、メニューの下端（高さ4rem＋下線1px）で止める。ボタン列とメニューのすき間はほかの画面と同じ 24px のまま %>
     <%# 外側の箱は、上に残ったときにメニューとのすき間から表が透けて見えないよう、背景の色で埋める %>
-    <div class="sm:sticky sm:top-[calc(4rem+1px)] sm:z-20 sm:-mt-6 sm:pt-6 bg-slate-50" data-term-switcher>
+    <%# 下のすき間も箱の余白（pb-6）で埋める。学期の表の見出しがこの下で止まるので、すき間に行が見えないようにするため %>
+    <div class="sm:sticky sm:top-[calc(4rem+1px)] sm:z-20 sm:-mt-6 sm:pt-6 sm:pb-6 sm:mb-0 bg-slate-50" data-term-switcher>
       <nav class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-3" aria-label="学期の切り替え">
         <ol class="flex gap-1.5 overflow-x-auto">
           <!-- 全学期の一覧。2行目は全学期の単位の合計 -->
@@ -78,7 +79,7 @@
         <p class="text-xs text-slate-500 mt-0.5">履修した学期がわからないため、上の学期別の表には表示していません。卒業要件の判定には含めています。</p>
         <div class="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4 text-xs">
           <% @unplaced_enrollments.each do |enrollment| %>
-            <%= render 'plans/enrollment_card', enrollment: enrollment %>
+            <%= render 'plans/course_card', record: enrollment, phase: nil %>
           <% end %>
         </div>
       </section>

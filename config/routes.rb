@@ -29,7 +29,8 @@ Rails.application.routes.draw do
   get 'plan', to: 'plans#show'
   get 'profile', to: 'profiles#show'
 
-  resources :plan_courses, only: %i[create destroy], path: 'plan/courses'
+  resources :plan_courses, only: %i[create update destroy], path: 'plan/courses'
+  resources :plan_enrollments, only: %i[update destroy], path: 'plan/enrollments'
 
   # 成績表PDFから修得単位を取り込む。結果は POST の応答として描く
   resource :transcript_import, only: :create
