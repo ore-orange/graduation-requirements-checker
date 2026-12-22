@@ -26,12 +26,10 @@ class BoxPlanTest < ActionDispatch::IntegrationTest
     post plan_courses_path, params: { term: term, course_id: course.id, requirement_node_id: node.id }
   end
 
-  test '便覧のJSONが無い年度でも、手作りの卒業要件があれば学生登録できる' do
-    user = User.create!(email: 'new-2025@example.test', password: 'a-test-password')
+  test '便覧のJSONが無い年度でも、手作りの卒業要件があれば準備中にはならない' do
+    get plan_path(term: '1-後期')
 
-    assert Student.new(user: user, program: @program, admission_year: 2025).valid?
-    assert_not Student.new(user: user, program: @program, admission_year: 2030).valid?
-    assert_includes @program.available_years, 2025
+    assert_select '[data-preparing]', count: 0
   end
 
   test '計画表の行は卒業要件の区分になり、講義を入れるのは一番下の区分だけ' do

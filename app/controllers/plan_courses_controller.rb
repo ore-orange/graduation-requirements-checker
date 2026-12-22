@@ -6,6 +6,8 @@ class PlanCoursesController < ApplicationController
   include TermRecords
   include PlanPageReturn
 
+  before_action :require_requirements
+
   # term（"3-後期" など）の学期に追加する。過去の学期なら履修済み、今の学期以降なら予定として入れる。
   def create
     term = parse_term(params[:term])

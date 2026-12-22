@@ -6,6 +6,7 @@ class PlanEnrollmentsController < ApplicationController
   include TermRecords
   include PlanPageReturn
 
+  before_action :require_requirements
   before_action :load_enrollment
 
   def update

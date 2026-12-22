@@ -9,7 +9,7 @@ class StudentsTest < ActionDispatch::IntegrationTest
     faculty = Faculty.create!(name: '登録テスト学部')
     department = faculty.departments.create!(name: '登録テスト学科')
     @program = department.programs.create!(name: '登録テストコース', curriculum_slug: 'intelligent_informatics')
-    # カリキュラムを用意していないコース。選択肢に出してはいけない。
+    # カリキュラムを用意していないコース。選択肢には出し、登録後の画面は「準備中」にする。
     @without_curriculum = department.programs.create!(name: 'カリキュラム未登録コース')
     sign_in_as(@user)
   end
@@ -20,14 +20,15 @@ class StudentsTest < ActionDispatch::IntegrationTest
     assert_redirected_to new_student_path
   end
 
-  test '登録画面にはカリキュラムのあるコースだけが出る' do
+  test '登録画面には、卒業要件をまだ用意していないコースと年度も出る' do
     get new_student_path
 
     assert_response :success
     assert_select 'option[value=?]', @program.id.to_s, count: 1
-    assert_select 'option[value=?]', @without_curriculum.id.to_s, count: 0
-    # 年度はコースごとに分けて出し、用意のある年度だけを並べる
-    assert_select 'optgroup[label=?] option[value=?]', @program.full_name, '2024'
+    assert_select 'option[value=?]', @without_curriculum.id.to_s, count: 1
+    Student.admission_years.each do |year|
+      assert_select 'select[name=?] option[value=?]', 'student[admission_year]', year.to_s
+    end
   end
 
   test 'コースと入学年度を登録すると本来の画面へ進める' do
@@ -39,7 +40,17 @@ class StudentsTest < ActionDispatch::IntegrationTest
     assert_equal @program, @user.reload.student.program
   end
 
-  test 'カリキュラムの無い年度は登録できない' do
+  test '卒業要件を用意していないコースでも登録でき、画面は準備中になる' do
+    assert_difference 'Student.count', 1 do
+      post student_path, params: { student: { program_id: @without_curriculum.id, admission_year: Date.current.year } }
+    end
+    assert_redirected_to root_path
+
+    follow_redirect!
+    assert_select '[data-preparing]', text: /準備中/
+  end
+
+  test '選べる年度の外は登録できない' do
     assert_no_difference 'Student.count' do
       post student_path, params: { student: { program_id: @program.id, admission_year: 1999 } }
     end

@@ -6,6 +6,8 @@ class PlansController < ApplicationController
   include StudentWorkspace
   include BoxPlan
 
+  before_action :require_requirements
+
   def show
     return show_boxes if @requirement_set
 

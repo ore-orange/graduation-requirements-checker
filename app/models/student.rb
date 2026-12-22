@@ -14,9 +14,14 @@ class Student < ApplicationRecord
 
   validates :user_id, uniqueness: true
   validates :admission_year, numericality: { only_integer: true, greater_than: 0, less_than: 10_000 }
-  # 入れた瞬間に画面が出せない学生を作らないよう、入学年度のカリキュラムがあることを確かめる。
-  # 作成時だけにするのは、後からカリキュラムのJSONを入れ替えても既存の学生を保存できなくしないため。
-  validate :curriculum_must_exist, on: :create
+  # 入学年度は、登録画面で選べる年度から。卒業要件がまだ用意されていない年度でも登録でき、画面は「準備中」になる。
+  # 作成時だけにするのは、年が進んで選択肢から外れた年度の学生も保存できるようにするため。
+  validates :admission_year, inclusion: { in: ->(_) { admission_years } }, on: :create
+
+  # 登録画面で選べる入学年度。今年から7年前まで(在学中の学生が選べる範囲)。新しい順。
+  def self.admission_years(today = Date.current)
+    today.year.downto(today.year - 7).to_a
+  end
 
   # 事務の方が手作りした、この学生のコース・入学年度の卒業要件。無ければ nil(便覧のJSONで判定する)。
   def requirement_set
@@ -39,18 +44,6 @@ class Student < ApplicationRecord
   def grade(date = Date.current)
     academic_year = date.month >= 4 ? date.year : date.year - 1
     [academic_year - admission_year + 1, 1].max
-  end
-
-  private
-
-  # カリキュラムを用意していないコースは、まだ年度を絞れないので素通しする。
-  def curriculum_must_exist
-    return if program.blank? || admission_year.blank?
-    return unless admission_year.is_a?(Integer)
-    return if curriculum_slug.blank? && program.requirement_sets.none?
-    return if program.available_years.include?(admission_year)
-
-    errors.add(:admission_year, :no_curriculum)
   end
 end
 
