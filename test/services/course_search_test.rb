@@ -39,6 +39,17 @@ class CourseSearchTest < ActiveSupport::TestCase
     assert_empty search.relation
   end
 
+  test '共通教育で絞り込むと、配当表から入った学科の無い講義だけが当たる' do
+    create_course(lecture_code: 'k001', department: sample_department)
+    hit = create_course(lecture_code: 'k002', department: nil)
+    # 便覧由来の科目も学科を持たないが、共通教育の講義ではない
+    Course.create!(name: '便覧の科目', curriculum_key: 'catalogue-only')
+
+    assert_equal [hit], CourseSearch.new(faculty_id: TimetableUpload::GENERAL_EDUCATION).relation.to_a
+    assert_empty CourseSearch.new(faculty_id: TimetableUpload::GENERAL_EDUCATION,
+                                  department_id: sample_department.id.to_s).relation
+  end
+
   test '科目名は部分一致で当たる' do
     hit = create_course(lecture_code: 'k001', course_name: '情報処理概論')
     create_course(lecture_code: 'k002', course_name: '線形代数')

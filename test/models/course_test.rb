@@ -35,7 +35,7 @@ class CourseTest < ActiveSupport::TestCase
 
     assert_predicate course, :valid?
     course.save!
-    assert_equal [[], []], [course.grade_years, course.periods]
+    assert_equal [[], nil], [course.grade_years, course.periods]
   end
 
   test '年度・学科は空でもよい' do
@@ -46,8 +46,10 @@ class CourseTest < ActiveSupport::TestCase
     assert_not build_course(requirement_type: '必').valid?
   end
 
-  test '曜日は選択肢の外を拒否する' do
+  test '曜日と時限は配当表の書き方のまま持ち、形の違うものは拒否する' do
+    assert_predicate build_course(weekday: '火/金', periods: '2/3'), :valid?
     assert_not build_course(weekday: '日').valid?
+    assert_not build_course(periods: '4(・5)').valid?
   end
 
   test 'offered は講義コードを持つ行だけを返す' do

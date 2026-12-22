@@ -93,7 +93,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     assert_select 'button', text: '講義を追加'
     assert_select 'dialog form input[type=file][accept="application/pdf"]'
     assert_select 'dialog', text: /必ず、読み取った内容をPDFと見比べてください/
-    assert_select 'dialog', text: /工学部（知能情報コース・工学共通科目・工学融合科目）の授業時間配当表に対応/
+    assert_select 'dialog', text: /工学部（知能情報コース・工学共通科目・工学融合科目）と共通教育（昼間）の授業時間配当表に対応/
   end
 
   test 'upload parses the pdf into unconfirmed rows without touching courses' do
@@ -299,6 +299,47 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test '共通教育を選ぶと、学科が空のまま取り込んで保存できる' do
+    get admin_course_registrations_path, env: ENV_LOCAL
+    assert_select "form[method=post] select[name=faculty_id] option[value=#{TimetableUpload::GENERAL_EDUCATION}]"
+
+    upload_pdf(faculty_id: TimetableUpload::GENERAL_EDUCATION, department_id: '')
+    upload = TimetableUpload.sole
+    assert_nil upload.department_id
+    get admin_timetable_upload_path(upload), env: ENV_LOCAL
+    assert_match '2026年度 共通教育 前期', response.body
+
+    update_rows(upload, confirmed: upload.rows.to_a, changes: { upload.rows.first => {} })
+    post commit_admin_timetable_upload_path(upload), env: ENV_LOCAL
+    assert_nil Course.find_by!(lecture_code: '610000071').department_id
+  end
+
+  test '一覧は、共通教育の講義の学部・学科を「共通教育」と出し、共通教育だけにしぼりこめる' do
+    import_rows([offering_row(lecture_code: '610000072', name: '工学の講義')])
+    TimetableImport::Importer.new([offering_row(name: '大学英語')], year: 2026, department_id: nil).call(apply: true)
+
+    get admin_course_registrations_path(faculty_id: TimetableUpload::GENERAL_EDUCATION), env: ENV_LOCAL
+
+    assert_select 'form[method=get] select[name=faculty_id] option[selected]', text: '共通教育（学科なし）'
+    assert_select 'td', text: '大学英語'
+    assert_select 'td', text: '共通教育'
+    assert_select 'td', text: '工学の講義', count: 0
+  end
+
+  test '共通教育なのに学科が選ばれているときは取り込まない' do
+    assert_no_difference 'TimetableUpload.count' do
+      upload_pdf(faculty_id: TimetableUpload::GENERAL_EDUCATION)
+    end
+    assert_match '学科', flash[:alert]
+  end
+
+  test '学科を間違えて保存した共通教育の講義は、取り込み直すと学科が空に直る' do
+    import_rows([offering_row])
+    TimetableImport::Importer.new([offering_row], year: 2026, department_id: nil).call(apply: true)
+
+    assert_nil Course.offered.sole.department_id
+  end
+
   test 'upload reports a pdf without any course rows' do
     assert_no_difference 'TimetableUpload.count' do
       upload_pdf(rows: [])
@@ -320,10 +361,12 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
 
     get admin_timetable_upload_path(upload), env: ENV_LOCAL
 
-    %w[requirement_type grade_text weekday term_type].each do |field|
+    %w[requirement_type grade_text term_type].each do |field|
       assert_select "select[name='rows[#{row.id}][#{field}]']"
     end
-    assert_select "[data-controller=combobox] input[name='rows[#{row.id}][period_text]']"
+    %w[weekday period_text].each do |field|
+      assert_select "[data-controller=combobox] input[name='rows[#{row.id}][#{field}]']"
+    end
     assert_select '[data-controller=combobox] li[data-value="3・4・5"]'
     assert_select "input[type=number][name='rows[#{row.id}][credits]']"
     assert_select 'button', text: '保存する', count: 1
@@ -402,7 +445,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     assert_select '[role=alert][data-controller=toast]', text: /確認済みにできない行が1行/
     assert_select '[role=alert][data-toast-auto-dismiss-value]', 0
     assert_select "tbody#row-#{row.id}.bg-red-50"
-    assert_select "tbody#row-#{row.id} td", text: /時限は「2・3」のように/
+    assert_select "tbody#row-#{row.id} td", text: /時限は「2」「3・4」/
   end
 
   test 'the period can be set freely, including a run of three that is not among the suggestions' do
@@ -415,7 +458,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     assert_predicate row, :confirmed
 
     post commit_admin_timetable_upload_path(upload), env: ENV_LOCAL
-    assert_equal [3, 4, 5], Course.find_by!(lecture_code: '610000071').periods
+    assert_equal '3・4・5', Course.find_by!(lecture_code: '610000071').periods
   end
 
   test 'a course number typed in full width is saved in half width' do
@@ -577,7 +620,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
       post commit_admin_timetable_upload_path(upload), env: ENV_LOCAL
     end
     course = Course.find_by!(lecture_code: '610000099')
-    assert_equal [[3, 4, 5], '木', '読み落とした科目'], [course.periods, course.weekday, course.name]
+    assert_equal ['3・4・5', '木', '読み落とした科目'], [course.periods, course.weekday, course.name]
   end
 
   test 'a row id from another upload is not deleted' do

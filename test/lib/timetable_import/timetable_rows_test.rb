@@ -95,9 +95,13 @@ module TimetableImport
       assert_includes listed['要確認'], '科目名なし'
     end
 
-    test 'flags two weekdays or periods, which cannot be saved as they are' do
+    test 'keeps two weekdays and periods as written' do
       # マスの中で改行された2つの値は「/」でつないで読まれる(PageTable)
-      assert_equal '曜日が不明、時限が不明', row({ '曜日' => '月/木', '時限' => '1/4' })['要確認']
+      assert_equal ['月/木', '1/4', ''], row({ '曜日' => '月/木', '時限' => '1/4' }).values_at('曜日', '時限', '要確認')
+    end
+
+    test 'flags a weekday and a period in a form that cannot be saved' do
+      assert_equal '曜日が不明、時限が不明', row({ '曜日' => '月木', '時限' => '4-1' })['要確認']
     end
 
     test 'accepts an empty requirement, as general education leaves it blank, but flags other text' do

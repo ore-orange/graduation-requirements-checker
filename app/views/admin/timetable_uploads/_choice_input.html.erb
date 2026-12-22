@@ -1,4 +1,4 @@
-<%# 決まった値を選べて、一覧にない値も打ち込める欄。時限の「3・4・5」のような並びのために使う。 %>
+<%# 決まった値を選べて、一覧にない値も打ち込める欄。曜日の「水/金」、時限の「3・4・5」のような並びのために使う。 %>
 <div class="relative" data-controller="combobox" data-action="focusout->combobox#closeOnLeave">
   <%= text_field_tag name, value, class: field_class, autocomplete: 'off',
                      'aria-label': label, 'aria-expanded': 'false',
