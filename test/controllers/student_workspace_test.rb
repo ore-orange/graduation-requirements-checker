@@ -343,7 +343,7 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
   test '卒業要件が準備中の学生は、画面には入れるが、中身の代わりに準備中を出す' do
     @student.program.update!(curriculum_slug: nil)
 
-    [root_path, plan_path, profile_path, new_enrollment_import_path].each do |path|
+    [root_path, plan_path, new_enrollment_import_path].each do |path|
       get path
       assert_response :success
       assert_select '[data-preparing]', text: /#{@student.admission_year}年度入学の卒業要件は、ただいま準備中です/
@@ -354,6 +354,13 @@ class StudentWorkspaceTest < ActionDispatch::IntegrationTest
     assert_no_difference 'PlannedCourse.count' do
       post plan_courses_path, params: { course_key: @candidate.fetch('key'), term: CURRENT_TERM }
     end
+    # マイページは、所属や登録状況を見る画面なので、準備中でもそのまま開ける
+    get profile_path
+    assert_response :success
+    assert_select '[data-preparing]', count: 0
+    assert_select 'dd', text: /#{@student.admission_year}年度\) 入学基準/
+    assert_select '#sources', count: 0
+
     # 履修履歴の状態の変更・削除も受け付けない
     enrollment = @student.student_courses.first
     assert_no_changes -> { enrollment.reload.attributes } do
