@@ -52,7 +52,7 @@ class PlanTermRecordsTest < ActionDispatch::IntegrationTest
     assert_equal [@course.id, 2026, '前期', 'completed', 2],
                  [record.course_id, record.academic_year, record.semester, record.enrollment_status,
                   record.credits_earned]
-    assert_equal '3年 前期に「履修済み」として追加しました。判定を更新しました。', flash[:notice]
+    assert_equal '3年 前期に「履修済み」として追加しました。', flash[:notice]
   end
 
   test '便覧にない科目は、過去の学期にも追加できない' do

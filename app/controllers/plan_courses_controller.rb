@@ -30,7 +30,7 @@ class PlanCoursesController < ApplicationController
     return back_to_plan(alert: 'この科目は、ほかの記録で履修済み・履修中になっています。') if status == 'completed' && taken_course?(plan.course)
 
     record_result(plan, status)
-    back_to_plan(notice: "#{plan.course.name}の状態を変更しました。判定を更新しました。")
+    back_to_plan(notice: "#{plan.course.name}の状態を変更しました。")
   end
 
   def destroy
@@ -40,7 +40,7 @@ class PlanCoursesController < ApplicationController
     course = plan.course
     plan.destroy!
     cleanup_custom_course(course)
-    back_to_plan(notice: '履修計画から削除しました。判定を更新しました。')
+    back_to_plan(notice: '計画表から削除しました。')
   end
 
   private
@@ -57,7 +57,7 @@ class PlanCoursesController < ApplicationController
 
   def added_notice(term)
     label = helpers.added_state_label(term_phase(term))
-    back_to_plan(notice: "#{helpers.term_label(term)}に「#{label}」として追加しました。判定を更新しました。")
+    back_to_plan(notice: "#{helpers.term_label(term)}に「#{label}」として追加しました。")
   end
 
   # node は、手作りの卒業要件の区分(箱)。便覧の学生は nil。

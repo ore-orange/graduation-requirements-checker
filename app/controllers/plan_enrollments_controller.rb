@@ -21,13 +21,13 @@ class PlanEnrollmentsController < ApplicationController
     end
     return back_to_plan(alert: "#{OVER_LIMIT_MESSAGE}状態を変更できませんでした。") unless changed
 
-    back_to_plan(notice: "#{@enrollment.course.name}の状態を変更しました。判定を更新しました。")
+    back_to_plan(notice: "#{@enrollment.course.name}の状態を変更しました。")
   end
 
   def destroy
     @enrollment.destroy!
     cleanup_custom_course(@enrollment.course)
-    back_to_plan(notice: '履修計画から削除しました。判定を更新しました。')
+    back_to_plan(notice: '計画表から削除しました。')
   end
 
   private
