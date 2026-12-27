@@ -17,10 +17,12 @@ class TimetableRegistration
     student.student_courses.where(enrollment_status: 'completed').joins(:course).pluck('courses.course_number').to_set
   end
 
-  def initialize(student:, year:, semester:, courses:)
+  # requirement_node_ids は { 科目番号 => 確認画面で選んだ卒業要件の区分のid }
+  def initialize(student:, year:, semester:, courses:, requirement_node_ids: {})
     @student = student
     @year = year
     @semester = semester
+    @requirement_node_ids = requirement_node_ids
     completed = self.class.completed_numbers(student)
     @courses = courses.reject { |course| completed.include?(course.course_number) }
   end
@@ -30,7 +32,8 @@ class TimetableRegistration
     ActiveRecord::Base.transaction do
       term_records.where(enrollment_status: CURRENT_STATUSES).delete_all
       @courses.each do |course|
-        term_records.create!(course: course, enrollment_status: 'registered')
+        term_records.create!(course: course, enrollment_status: 'registered',
+                             requirement_node_id: @requirement_node_ids[course.course_number])
       end
       same_courses = Course.where(course_number: @courses.map(&:course_number))
       moved = @student.planned_courses.where(course: same_courses).delete_all

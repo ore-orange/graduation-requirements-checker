@@ -11,7 +11,7 @@ import { Controller } from "@hotwired/stimulus"
 // undecided は、科目を決めずに残した行だけで送る印。成績表では決まっていない行を残したまま「完了」できる。
 export default class extends Controller {
   static targets = ["show", "edit", "removed", "name", "note", "credits", "field", "error",
-                    "changeButton", "restoreButton", "register", "undecided", "courseId", "courseText", "termField", "termLabel"]
+                    "node", "changeButton", "restoreButton", "register", "undecided", "courseId", "courseText", "termField", "termLabel"]
   static values = { mode: { type: String, default: "show" }, decided: Boolean, credits: Number, added: Boolean }
 
   connect() {
@@ -105,6 +105,10 @@ export default class extends Controller {
   }
 
   decide(label, credits) {
+    // 卒業区分は科目ごとに選ぶので、決まっていた科目を別の科目に替えたら選び直してもらう
+    if (this.hasNodeTarget && this.decidedValue && this.nameTarget.textContent !== label) {
+      this.nodeTarget.querySelector("select").value = ""
+    }
     this.decidedValue = true
     if (this.hasTermFieldTarget) this.decidedTerm = this.termFieldTarget.value
     this.creditsValue = Number(credits) || 0
@@ -121,6 +125,7 @@ export default class extends Controller {
     this.showTarget.hidden = mode !== "show"
     this.editTarget.hidden = mode !== "edit"
     this.removedTarget.hidden = mode !== "removed"
+    if (this.hasNodeTarget) this.nodeTarget.hidden = mode === "removed"
     this.errorTarget.hidden = true
     // 学期を選ぶ欄を出している間は、同じ学期を二重に出さない
     if (this.hasTermFieldTarget) this.termLabelTarget.hidden = mode === "edit"

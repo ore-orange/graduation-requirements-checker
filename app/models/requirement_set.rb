@@ -22,6 +22,18 @@ class RequirementSet < ApplicationRecord
     @children.fetch(node&.form_key, [])
   end
 
+  # 科目を入れられる一番下の区分を、樹形図の順に。
+  def leaves
+    outline.map(&:first).select { |node| children_of(node).empty? }
+  end
+
+  # 区分の名前を上の区分から並べた形(「外国語 ＞ 第一外国語」)。同じ名前の区分を見分けるために使う。
+  def path_name(node)
+    @nodes_by_id ||= nodes.index_by(&:id)
+    parent = @nodes_by_id[node.parent_id]
+    parent ? "#{path_name(parent)} ＞ #{node.name}" : node.name
+  end
+
   # 区分を樹形図の上から順に、深さ(一番上が0)と一緒に並べる。画面で1行ずつ描くために使う。
   def outline(node = nil, depth = 0)
     children_of(node).flat_map { |child| [[child, depth], *outline(child, depth + 1)] }

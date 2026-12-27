@@ -1,0 +1,11 @@
+<%# locals: (name:, selected:) -%>
+<%# 読み取りの確認画面で、科目を入れる卒業要件の区分を選ぶ欄。区分が無い学生には出さない %>
+<% if @node_choices.any? %>
+  <label class="mt-2 flex items-center gap-2 text-sm text-slate-600" data-enrollment-row-target="node">
+    <span class="shrink-0">卒業区分</span>
+    <select name="<%= name %>[requirement_node_id]" class="h-[34px] min-w-0 max-w-full flex-1 rounded-lg border border-slate-300 bg-white px-2 text-base sm:max-w-sm sm:text-sm">
+      <option value="">選ばない</option>
+      <%= options_for_select(@node_choices, selected) %>
+    </select>
+  </label>
+<% end %>
