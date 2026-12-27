@@ -2,4 +2,7 @@
 # CVEs that are not relevant to the application can be enumerated on the ignore list below.
 
 ignore:
-  - CVE-THAT-DOES-NOT-APPLY
+  # pdf-reader: 入れ子の Form XObject で文字の取り出しが終わらなくなる（GHSA-c435-jmvx-qpw9）。
+  # 2.17.0 の時点で修正版が未公開。pdf-reader を使うのは管理者の授業時間配当表のアップロードだけなので、一時的に除外する。
+  # 修正版が公開されたら、pdf-reader を更新してこの行を消す。
+  - CVE-2026-159134
