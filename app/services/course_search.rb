@@ -22,7 +22,8 @@ class CourseSearch
   end
 
   def relation
-    scope = Course.includes(department: :faculty)
+    # 学生が自分で足した講義は、その学生の中だけで使うので、管理者の検索には出さない。
+    scope = Course.registered.includes(department: :faculty)
     scope = scope.where(year: conditions[:year]) if conditions[:year]
     scope = narrow_by_organization(scope)
     scope = narrow_by_text(scope)

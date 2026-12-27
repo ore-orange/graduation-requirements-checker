@@ -51,8 +51,9 @@ module TermRecords
   end
 
   # 自由入力の科目は以前に追加された予定だけが残っている。その最後の記録を消したら科目も消す
+  # 学生が自分で足した講義も、その最後の記録を消したら講義DBから消す。
   def cleanup_custom_course(course)
-    return unless helpers.custom_course?(course.course_number)
+    return unless helpers.custom_course?(course.course_number) || course.owner_student_id
     return if course.planned_courses.exists? || course.student_courses.exists?
 
     course.destroy!

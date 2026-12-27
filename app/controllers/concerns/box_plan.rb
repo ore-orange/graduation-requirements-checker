@@ -26,17 +26,21 @@ module BoxPlan
     render :boxes
   end
 
-  # 「＋ 講義を追加」を押した区分(add_node)だけ、追加の欄と講義の一覧を出す。
-  # 予定に入れた講義と、履修済み・履修中の講義は選べない(不合格の講義は取り直せる)。
+  # 講義を追加するときの候補。学期の画面では「＋ 講義を追加」を押した区分(add_node)の行に、
+  # 一覧では小窓に出す。予定に入れた講義と、履修済み・履修中の講義は選べない(不合格の講義は取り直せる)。
   def load_box_adding
-    return if @overview
+    @add_node = adding_node unless @overview
+    return unless @overview || @add_node
 
-    node = @requirement_set.nodes.find { |candidate| candidate.id.to_s == params[:add_node].to_s }
-    return unless node && @requirement_set.children_of(node).empty?
-
-    @add_node = node
     taken = enrollments.select { |enrollment| TermRecords::BLOCKED_STATUSES.include?(enrollment.enrollment_status) }
-    @addable_courses = Course.where.not(id: (@plans + taken).map(&:course_id)).order(:course_number, :name).to_a
+    @addable_courses = Course.visible_to(@student).where.not(id: (@plans + taken).map(&:course_id))
+                             .order(:course_number, :name).to_a
+  end
+
+  # 学期の画面で「＋ 講義を追加」を押した区分。講義を入れられる一番下の区分だけ。
+  def adding_node
+    node = @requirement_set.nodes.find { |candidate| candidate.id.to_s == params[:add_node].to_s }
+    node if node && @requirement_set.children_of(node).empty?
   end
 end
 

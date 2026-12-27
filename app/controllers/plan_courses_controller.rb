@@ -30,7 +30,7 @@ class PlanCoursesController < ApplicationController
     return back_to_plan(alert: 'この科目は、ほかの記録で履修済み・履修中になっています。') if status == 'completed' && taken_course?(plan.course)
 
     record_result(plan, status)
-    back_to_plan(notice: "#{plan.course.name}の状態を変更しました。判定を更新しました。")
+    back_to_plan(notice: "#{plan.course.name}の状態を変更しました。")
   end
 
   def destroy
@@ -40,7 +40,7 @@ class PlanCoursesController < ApplicationController
     course = plan.course
     plan.destroy!
     cleanup_custom_course(course)
-    back_to_plan(notice: '履修計画から削除しました。判定を更新しました。')
+    back_to_plan(notice: '計画表から削除しました。')
   end
 
   private
@@ -57,7 +57,7 @@ class PlanCoursesController < ApplicationController
 
   def added_notice(term)
     label = helpers.added_state_label(term_phase(term))
-    back_to_plan(notice: "#{helpers.term_label(term)}に「#{label}」として追加しました。判定を更新しました。")
+    back_to_plan(notice: "#{helpers.term_label(term)}に「#{label}」として追加しました。")
   end
 
   # node は、手作りの卒業要件の区分(箱)。便覧の学生は nil。
@@ -95,14 +95,29 @@ class PlanCoursesController < ApplicationController
 
   def adding_error(course, node)
     return '追加できる科目を科目一覧から選択してください。' unless course
+    return "追加する講義の#{course.errors.full_messages.to_sentence}" if invalid_custom_course?(course)
     return 'この科目は修得済み・履修中、または追加済みです。' if taken_course?(course) || planned_course?(course)
 
     '講義を入れる区分を選んでください。' if @requirement_set && node.nil?
   end
 
+  # 自分で足す講義(まだ保存していない講義)の、科目番号・科目名・単位が足りないか。
+  def invalid_custom_course?(course) = course.new_record? && course.invalid?
+
   # 手作りの卒業要件がある学生は、「講義登録」で取り込んだ講義から選ぶ。
+  # 講義DBにまだ無い講義は、科目番号・科目名・単位を入れて、その学生だけの講義として足せる。
   def lecture_course
-    Course.find_by(id: params.permit(:course_id)[:course_id])
+    return custom_course if params[:custom_course].present?
+
+    Course.visible_to(@student).find_by(id: params.permit(:course_id)[:course_id])
+  end
+
+  # 学生が自分で足す講義。ここでは保存せず、予定・履修履歴と一緒に保存する(追加できなければ残さない)。
+  def custom_course
+    fields = params.expect(custom_course: %i[name course_number credits])
+    @student.own_courses.build(name: fields[:name].to_s.strip,
+                               course_number: fields[:course_number].to_s.strip.presence,
+                               credits: fields[:credits].presence)
   end
 
   # 講義を入れる区分。手作りの卒業要件がない学生は使わない。一番下の区分かはモデルで確かめる。

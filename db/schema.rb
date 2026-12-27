@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_22_030000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_27_000000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -29,8 +29,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_030000) do
     t.string "periods"
     t.string "term_type"
     t.bigint "department_id"
+    t.bigint "owner_student_id"
     t.index ["course_number"], name: "index_courses_on_course_number"
     t.index ["department_id"], name: "index_courses_on_department_id"
+    t.index ["owner_student_id"], name: "index_courses_on_owner_student_id"
     t.index ["year", "semester", "lecture_code"], name: "index_courses_on_year_and_semester_and_lecture_code", unique: true, where: "(lecture_code IS NOT NULL)"
     t.check_constraint "credits::numeric >= 0::numeric", name: "courses_nonnegative_credits"
     t.check_constraint "lecture_code IS NULL AND semester IS NULL OR lecture_code IS NOT NULL AND semester IS NOT NULL", name: "courses_offering_pair"
@@ -205,6 +207,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_030000) do
   end
 
   add_foreign_key "courses", "departments"
+  add_foreign_key "courses", "students", column: "owner_student_id", on_delete: :cascade
   add_foreign_key "departments", "faculties"
   add_foreign_key "planned_courses", "courses"
   add_foreign_key "planned_courses", "requirement_nodes", on_delete: :nullify
