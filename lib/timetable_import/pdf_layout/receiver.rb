@@ -3,7 +3,8 @@
 module TimetableImport
   module PdfLayout
     # pdf-reader がページの描画命令を1つずつ読みながら呼ぶ受け手。
-    # 文字は親クラス(PageTextReceiver)が集める。ここでは、親が捨てる半角の空白と、線を引く命令を集める。
+    # 文字は半角の空白も含めて親クラス(PageTextReceiver)が集める。ここでは、線を引く命令を集める。
+    # 半角の空白を返すのは pdf-reader 2.17 から。2.16 以前に戻すと、科目名の空白が消える。
     class Receiver < PDF::Reader::PageTextReceiver
       THIN = 2.0 # これより細い四角は線とみなす。太い四角の塗りつぶし(背景など)は無視する
       LONG = 12.0 # 罫線とみなす長さ。文字の中の線を除くため
@@ -12,8 +13,6 @@ module TimetableImport
 
       def page=(page)
         super
-        # 文字の位置を進める部品を、空白を知らせる子クラスに入れ替える。まだ命令は読んでいないので、入れ替えても失うものはない
-        @state = SpaceReportingState.new(page, on_space: method(:add_space))
         @path = []
         @segments = []
       end
@@ -77,12 +76,6 @@ module TimetableImport
       end
 
       private
-
-      # SpaceReportingState が、半角の空白を書いたときに呼ぶ。親クラスと同じ形で文字の一覧に足す。
-      def add_space(origin, width, size)
-        at = apply_rotation(origin)
-        @characters << PDF::Reader::TextRun.new(at.x, at.y, width, size, ' ')
-      end
 
       def move_current_point(coordinates)
         @current = point(*coordinates.last(2))
