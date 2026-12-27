@@ -15,7 +15,7 @@
           data-course-filter-target="select"
           class="w-full border border-slate-200 rounded-md px-1 py-1 text-xs text-slate-800 focus:outline-none focus:border-indigo-500">
     <% selectable_in_row.each_with_index do |course, index| %>
-      <option value="<%= course.course_number %>" data-search="<%= [course.course_number, course.name].join(' ') %>"<% if index.zero? %> selected<% end %>>
+      <option value="<%= course.course_number %>" data-search="<%= [course.course_number, course.name].join(' ') %>" data-first-grade="<%= course.first_grade %>"<% if index.zero? %> selected<% end %>>
         <%= [course.course_number, course.name, "(#{credit_label(course.credits)})"].join(' ') %>
       </option>
     <% end %>

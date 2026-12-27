@@ -39,6 +39,16 @@ class PlanTermRecordsTest < ActionDispatch::IntegrationTest
 
   def add(term, number: @course.course_number) = post(plan_courses_path, params: { course_key: number, term: term })
 
+  # 同じ番号の講義(前期と後期)すべての対象年次をそろえる
+  def target_grades(numbers, grades)
+    Course.where(course_number: numbers).find_each { it.update!(grade_years: grades) }
+  end
+
+  def japanese_numbers
+    curriculum = CurriculumRepository.find(curriculum: SampleStudent::CURRICULUM, admission_year: SampleStudent::ADMISSION_YEAR)
+    curriculum.fetch('courses').select { it['category'] == 'japanese' }.pluck('number')
+  end
+
   def card_options(record)
     kind = record.is_a?(PlannedCourse) ? 'plan' : 'enrollment'
     css_select("[data-#{kind}='#{record.id}'] select[name='status'] option:not([disabled])").map { it.text.strip }
@@ -53,6 +63,49 @@ class PlanTermRecordsTest < ActionDispatch::IntegrationTest
                  [record.course_id, record.academic_year, record.semester, record.enrollment_status,
                   record.credits_earned]
     assert_equal '3年 前期に「履修済み」として追加しました。判定を更新しました。', flash[:notice]
+  end
+
+  test '対象年次より下の学年の学期には追加できず、対象の学年より上なら追加できる' do
+    target_grades(@course.course_number, [3])
+    %w[1-後期 2-後期].each do |term|
+      assert_no_difference(['StudentCourse.count', 'PlannedCourse.count']) { add(term) }
+      assert_equal "この科目の対象年次は3年からなので、#{term[0]}年の学期には追加できません。", flash[:alert]
+    end
+    assert_difference('PlannedCourse.count', 1) { add('4-後期') }
+  end
+
+  test '対象年次の無い科目と、対象が1年の科目は、どの学年にも追加できる' do
+    terms = %w[1-後期 2-後期 3-後期 4-後期]
+    [[], [1]].each do |grades|
+      target_grades(@course.course_number, grades)
+      terms.each do |term|
+        PlannedCourse.where(student: @student).delete_all
+        StudentCourse.where(student: @student).delete_all
+        add(term)
+        assert_equal 1, @student.planned_courses.count + @student.student_courses.count, "#{grades} #{term}"
+      end
+    end
+  end
+
+  test '対象年次より下の学年では、選択肢に出さず、検索では何年から選べるかを出す' do
+    target_grades(@course.course_number, [3])
+    option = "option[value='#{@course.course_number}']"
+    result = "[data-catalogue-key='#{@course.course_number}']"
+
+    get plan_path(term: '2-後期', pane: 'catalogue', q: @course.course_number)
+    assert_select option, count: 0
+    assert_select result, text: /3年から選べます/
+    assert_select "#{result} input[type=submit]", count: 0
+
+    get plan_path(term: '3-後期', pane: 'catalogue', q: @course.course_number)
+    assert_select option, count: 1
+    assert_select "#{result} input[type=submit]", count: 1
+  end
+
+  test '区分に残っている科目がすべて上の学年のものなら、そのことを伝える' do
+    target_grades(japanese_numbers, [2])
+    get plan_path(term: '1-前期')
+    assert_select "[data-add-course='japanese'] [data-no-selectable-course='upper_grade']", text: /1年.*選べる科目がありません/
   end
 
   test '便覧にない科目は、過去の学期にも追加できない' do

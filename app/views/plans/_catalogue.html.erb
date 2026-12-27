@@ -67,7 +67,7 @@
     <%# パネルの残りの高さを使い、リストの中でスクロールする %>
     <ul class="mt-2 divide-y divide-slate-100 overflow-y-auto pr-1 min-h-0 flex-1">
       <% @catalogue.each do |course| %>
-        <% unavailable = catalogue_availability(course, unavailable_numbers: @unavailable_numbers) %>
+        <% unavailable = catalogue_availability(course, unavailable_numbers: @unavailable_numbers, grade: @term[:grade]) %>
         <li class="py-2.5" data-catalogue-key="<%= course.course_number %>">
           <div class="flex items-start justify-between gap-2">
             <h3 class="min-w-0 text-sm font-semibold text-slate-900"><%= course.name %></h3>

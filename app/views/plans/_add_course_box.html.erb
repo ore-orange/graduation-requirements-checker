@@ -12,6 +12,8 @@
     </div>
   <% elsif offered_in_row.empty? %>
     <p class="py-2 text-[11px] text-slate-400" data-no-selectable-course="not_offered">この区分には、<%= @term[:semester] %>に開講される講義登録済みの科目がありません</p>
+  <% elsif untaken_in_row.any? %>
+    <p class="py-2 text-[11px] text-slate-400" data-no-selectable-course="upper_grade"><%= @term[:grade] %>年の<%= @term[:semester] %>に選べる科目がありません（残りの科目は、対象年次が上の学年です）</p>
   <% else %>
     <p class="py-2 text-[11px] text-slate-400" data-no-selectable-course="all_taken">この区分の<%= @term[:semester] %>の科目はすべて履修済み・履修中・追加済みです</p>
   <% end %>

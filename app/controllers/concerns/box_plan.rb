@@ -34,7 +34,13 @@ module BoxPlan
     return unless node && @requirement_set.children_of(node).empty?
 
     @add_node = node
-    @addable_courses = Course.where.not(id: @plans.map(&:course_id)).order(:course_number, :name).to_a
+    @addable_courses = addable_courses
+  end
+
+  # まだ予定に入れておらず、表示中の学年で取れる講義
+  def addable_courses
+    Course.where.not(id: @plans.map(&:course_id)).order(:course_number, :name)
+          .select { |course| course.open_to_grade?(@term[:grade]) }
   end
 end
 

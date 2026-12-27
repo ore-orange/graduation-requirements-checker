@@ -88,13 +88,14 @@
                     <% cell_records.call(term, row[:categories]).each do |record| %>
                       <%= render 'plans/overview_card', record: record, phase: term_phase(term) %>
                     <% end %>
-                    <% if selectable_by_row.fetch([row[:id], term[:semester]]).any? %>
+                    <% if selectable_by_row.fetch([row[:id], term[:semester]]).any? { |course| course.open_to_grade?(term[:grade]) } %>
                       <%# 追加・検索のボタンは見た目をそろえる（白地・灰色の実線、触ると藍色）。点線はカードの「まだ決まっていない」に使うので使わない %>
                       <button type="button"
                               data-action="overview-add#open"
                               data-overview-add-row-param="<%= row[:id] %>"
                               data-overview-add-semester-param="<%= term[:semester] %>"
                               data-overview-add-term-param="<%= term_param(term) %>"
+                              data-overview-add-grade-param="<%= term[:grade] %>"
                               data-overview-add-term-label-param="<%= term_label(term) %>"
                               data-overview-add-submit-label-param="<%= added_state_label(term_phase(term)) %>として追加"
                               data-overview-add-button="<%= "#{row[:id]}:#{term_param(term)}" %>"

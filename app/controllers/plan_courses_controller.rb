@@ -52,11 +52,16 @@ class PlanCoursesController < ApplicationController
   def add_from_catalogue(term)
     course = selectable_course(term[:semester])
     return back_to_plan(alert: '追加できる科目を科目一覧から選択してください。') unless course
+    return back_to_plan(alert: grade_error(course, term)) unless course.open_to_grade?(term[:grade])
     return back_to_plan(alert: 'この科目は履修済み・履修中、または追加済みです。') if taken_course?(course) || planned_course?(course)
     return back_to_plan(alert: "#{OVER_LIMIT_MESSAGE}科目を追加できませんでした。") unless add_course(course, term)
 
     label = helpers.added_state_label(term_phase(term))
     back_to_plan(notice: "#{helpers.term_label(term)}に「#{label}」として追加しました。判定を更新しました。")
+  end
+
+  def grade_error(course, term)
+    "この科目の対象年次は#{course.first_grade}年からなので、#{term[:grade]}年の学期には追加できません。"
   end
 
   def add_course(course, term)
@@ -85,7 +90,7 @@ class PlanCoursesController < ApplicationController
 
     course = lecture_course
     node = requirement_node
-    error = adding_error(course, node)
+    error = adding_error(course, node, term)
     return back_to_plan(alert: error) if error
 
     @student.planned_courses.create!(course: course, requirement_node: node,
@@ -93,8 +98,9 @@ class PlanCoursesController < ApplicationController
     back_to_plan(notice: '今後の履修予定に追加しました。判定を更新しました。')
   end
 
-  def adding_error(course, node)
+  def adding_error(course, node, term)
     return '追加できる科目を科目一覧から選択してください。' unless course
+    return grade_error(course, term) unless course.open_to_grade?(term[:grade])
     return 'この科目は修得済み・履修中、または追加済みです。' if taken_course?(course) || planned_course?(course)
 
     '講義を入れる区分を選んでください。' if @requirement_set && node.nil?

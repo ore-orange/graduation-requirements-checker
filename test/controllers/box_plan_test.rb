@@ -66,6 +66,19 @@ class BoxPlanTest < ActionDispatch::IntegrationTest
     assert_select "[data-box-add-form='#{@second.id}']", count: 0
   end
 
+  test '対象年次より下の学年では、講義の一覧に出さず、送っても入れない。年次の無い講義は選べる' do
+    @german.update!(grade_years: [3, 4])
+
+    get plan_path(term: '1-後期', add_node: @first.id)
+    assert_equal [@english.id.to_s], css_select("[data-box-add-form='#{@first.id}'] option").pluck('value')
+    assert_no_difference('PlannedCourse.count') { add(@german, @second, term: '2-後期') }
+    assert_equal 'この科目の対象年次は3年からなので、2年の学期には追加できません。', flash[:alert]
+
+    get plan_path(term: '3-前期', add_node: @first.id)
+    assert_select "[data-box-add-form='#{@first.id}'] option", count: 2
+    assert_difference('PlannedCourse.count', 1) { add(@german, @second, term: '3-前期') }
+  end
+
   test '講義を区分に入れると、区分と親の単位が増え、足りているかが変わる' do
     add(@english, @first)
     assert_redirected_to plan_path(term: '1-後期')

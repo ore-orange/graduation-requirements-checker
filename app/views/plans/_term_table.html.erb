@@ -99,7 +99,8 @@
               <!-- この学期の科目。追加できる行は、カードの並びの最後に追加の枠を置く -->
               <%
                 offered_in_row = row_offered_courses(row, @offered_courses, @categories_by_number)
-                selectable_in_row = row_selectable_courses(row, @offered_courses, @categories_by_number, @unavailable_numbers)
+                untaken_in_row = row_selectable_courses(row, @offered_courses, @categories_by_number, @unavailable_numbers)
+                selectable_in_row = untaken_in_row.select { |course| course.open_to_grade?(@term[:grade]) }
                 can_add = selectable_in_row.any?
               %>
               <td class="p-2.5">
@@ -121,7 +122,7 @@
                     <% end %>
                   </div>
                 <% end %>
-                <%= render 'plans/add_course_box', row: row, offered_in_row: offered_in_row, selectable_in_row: selectable_in_row %>
+                <%= render 'plans/add_course_box', row: row, offered_in_row: offered_in_row, untaken_in_row: untaken_in_row, selectable_in_row: selectable_in_row %>
               </td>
             </tr>
           <% end %>

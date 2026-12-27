@@ -32,6 +32,13 @@ class Course < ApplicationRecord
 
   def general_education? = lecture_code.present? && department_id.nil?
 
+  # 対象年次のうち、いちばん下の学年。配当表に受講年次の無い科目は nil。
+  def first_grade = grade_years.min
+
+  # その学年の学期に計画できるか。対象年次より下の学年では取れない。上の学年なら、再履修などで取れる。
+  # 対象年次の無い科目は、どの学年でも取れるものとして扱う。
+  def open_to_grade?(grade) = first_grade.nil? || grade >= first_grade
+
   # 科目番号ごとに、講義登録された開講を1件ずつ返す。{ '知能326' => Course } の形で、講義の無い番号は入らない。
   # 年度・学期を渡すとその学期の開講を優先し、無ければいちばん新しい年度の開講にする。
   # 同じ科目かどうかは科目番号で決めるので、どの開講を指しても判定は変わらない。
@@ -53,8 +60,11 @@ class Course < ApplicationRecord
   # 学期（前期・後期）ごとに、その学期に開講される講義を科目番号ごとに1件ずつ返す。
   # { '前期' => [Course, ...], '後期' => [...] } の形で、各学期の中は科目番号の順。番号の無い講義は入れない。
   # 同じ科目が何年度ぶんも登録されていれば、いちばん新しい年度の講義にする。
+  # 同じ年度にも複数あれば、対象年次のいちばん下が低いもの。年次の無い講義は、ほかに年次のある講義が無いときだけ使う。
   def self.offerings_by_semester
-    newest_first = offered.where.not(course_number: nil).sort_by { |course| [-course.year.to_i, course.id] }
+    newest_first = offered.where.not(course_number: nil).sort_by do |course|
+      [-course.year.to_i, course.first_grade || Float::INFINITY, course.id]
+    end
     newest_first.group_by(&:semester).transform_values do |courses|
       courses.uniq(&:course_number).sort_by(&:course_number)
     end

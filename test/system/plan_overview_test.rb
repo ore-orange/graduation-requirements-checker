@@ -18,6 +18,14 @@ class PlanOverviewTest < ApplicationSystemTestCase
     student
   end
 
+  # 一覧の小窓に出る、区分「関連」の科目番号
+  def selectable_numbers(term)
+    find("[data-overview-add-button='related:#{term}']").click
+    numbers = within('dialog[open]') { all('option').map(&:value) }
+    find('dialog[open] [aria-label="追加を閉じる"]').click
+    numbers
+  end
+
   test '一覧で押したマスの学期に科目を追加できる' do
     student = sign_in_as_sample
 
@@ -31,6 +39,37 @@ class PlanOverviewTest < ApplicationSystemTestCase
 
     assert_selector '[data-overview-cell="related:4-後期"] [data-plan]', count: 1
     assert_equal [[2027, '後期']], student.planned_courses.reload.pluck(:academic_year, :semester)
+  end
+
+  test '一覧の小窓には、押したマスの学年で選べる科目だけが出る' do
+    sign_in_as_sample
+    visit plan_path(view: 'all')
+    upper, free = selectable_numbers('4-後期').first(2)
+    Course.offered.where(semester: '後期').find_each do |course|
+      course.update!(grade_years: { upper => [4], free => [] }.fetch(course.course_number, [2]))
+    end
+
+    visit plan_path(view: 'all')
+    assert_includes selectable_numbers('4-後期'), upper
+    third = selectable_numbers('3-後期')
+    assert_not_includes third, upper
+    assert_includes third, free
+    assert_equal [free], selectable_numbers('1-後期')
+    # 絞り込みの文字を消しても、上の学年の科目は戻らない
+    find("[data-overview-add-button='related:3-後期']").click
+    within('dialog[open]') do
+      find('input[type=search]').set('あ')
+      find('input[type=search]').set('')
+      assert_equal third, all('option').map(&:value)
+    end
+  end
+
+  test '一覧で、その学年で選べる科目が無いマスには、追加のボタンを出さない' do
+    sign_in_as_sample
+    Course.offered.find_each { it.update!(grade_years: [3]) }
+    visit plan_path(view: 'all')
+    assert_selector '[data-overview-add-button="related:3-後期"]'
+    assert_no_selector '[data-overview-add-button="related:2-後期"]'
   end
 
   test '一覧で過去の学期のマスを押すと、履修済みとして追加できる' do

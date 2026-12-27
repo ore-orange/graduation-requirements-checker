@@ -62,8 +62,11 @@ module StudentWorkspaceHelper
 
   def credit_number(val) = val.nil? ? '0' : number_with_precision(val, precision: 2, strip_insignificant_zeros: true)
 
-  def catalogue_availability(course, unavailable_numbers:)
-    '追加済み・履修済み・履修中' if unavailable_numbers.include?(course.course_number)
+  # 検索の結果で、その学年の学期に追加できない理由。追加できるなら nil
+  def catalogue_availability(course, unavailable_numbers:, grade:)
+    return '追加済み・履修済み・履修中' if unavailable_numbers.include?(course.course_number)
+
+    "#{course.first_grade}年から選べます" unless course.open_to_grade?(grade)
   end
 
   def course_category(course_number, courses_by_number)

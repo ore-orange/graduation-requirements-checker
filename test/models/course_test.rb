@@ -104,6 +104,22 @@ class CourseTest < ActiveSupport::TestCase
     assert_equal({ '前期' => [other, newest], '後期' => [late] }, Course.offerings_by_semester)
   end
 
+  test '対象年次のいちばん下より下の学年では選べず、上の学年と、年次の無い科目は選べる' do
+    { [3, 4] => [3, 4], [1] => [1, 2, 3, 4], [] => [1, 2, 3, 4] }.each do |grade_years, open_grades|
+      course = build_course(grade_years: grade_years)
+      assert_equal(open_grades, (1..4).select { |grade| course.open_to_grade?(grade) })
+    end
+  end
+
+  test '同じ年度に同じ番号の講義が複数あれば、対象年次のいちばん下が低いものを選び、年次の無いものは後にする' do
+    create_offering('知能326', year: 2026)
+    create_offering('知能326', year: 2026).update!(grade_years: [3])
+    lowest = create_offering('知能326', year: 2026).tap { it.update!(grade_years: [2, 3]) }
+    create_offering('知能326', year: 2025).update!(grade_years: [1])
+
+    assert_equal [lowest], Course.offerings_by_semester.fetch('前期')
+  end
+
   test '便覧に無い番号の講義だけを、専門科目（自由）として判定に渡す' do
     courses_by_number = { '知能326' => { 'key' => 'machine_learning' } }
 
