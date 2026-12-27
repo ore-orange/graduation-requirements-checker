@@ -14,6 +14,12 @@ module TimetableUploadsHelper
     ["#{upload.year}年度", upload.semester, *organization, upload.source_filename].compact_blank.join('・')
   end
 
+  # 保存の前に確かめてもらう、取り込むときに人が選んだ内容。{ 項目 => 値 }
+  def upload_details(upload)
+    { 'ファイル名' => upload.source_filename, '年度' => "#{upload.year}年度", '学期' => upload.semester,
+      '学部' => upload.department&.faculty&.name || '共通教育', '学科' => upload.department&.name || 'なし' }
+  end
+
   # 一覧の「学部・学科」。便覧由来の科目は学科も学部も持たないので「—」。
   def course_organization(course)
     return "#{course.department.faculty.name} #{course.department.name}" if course.department

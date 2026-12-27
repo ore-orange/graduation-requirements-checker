@@ -29,17 +29,19 @@
       <% if upload.rows.any?(&:pdf_page) %>
         <label class="ml-auto flex shrink-0 cursor-pointer items-center gap-1 font-semibold">
           <input type="checkbox" checked autocomplete="off" class="size-3.5" data-scroll-sync-target="toggle" data-action="scroll-sync#switch">
-          表と連動
+          連動スクロール
         </label>
       <% end %>
     </div>
   </div>
   <%# 端まで送ったとき、続けてページ全体が動かないようにする(連動していると、PDFが表に合わせて戻ってしまう) %>
-  <div class="min-h-0 flex-1 overflow-auto overscroll-contain border-t border-slate-300 bg-slate-500"
+  <div class="relative min-h-0 flex-1 overflow-auto overscroll-contain border-t border-slate-300 bg-slate-500"
        data-pdf-pane-target="scroll" data-scroll-sync-target="scroll" data-action="scroll->scroll-sync#onPdfScroll scroll->pdf-pane#updatePage">
     <% upload.page_count.times do |index| %>
       <%= image_tag page_image_admin_timetable_upload_path(upload, index + 1), alt: "PDF #{index + 1}ページ目",
-                    class: 'block max-w-none', style: 'margin:0 auto 10px', data: { pdf_pane_target: 'page', scroll_sync_target: 'page', action: 'load->scroll-sync#realign load->pdf-pane#updatePage' } %>
+                    class: 'block max-w-none', style: 'margin:0 auto 10px', data: { pdf_pane_target: 'page', scroll_sync_target: 'page', action: 'load->scroll-sync#realign load->pdf-pane#updatePage load->pdf-pane#placeMarker' } %>
     <% end %>
+    <%# 表で選んだ行に付ける印。表の選んだ行と同じ青い枠にする %>
+    <div id="pdf-marker" hidden data-pdf-pane-target="marker" class="pointer-events-none absolute bg-yellow-300/40 mix-blend-multiply ring-2 ring-blue-600 ring-inset"></div>
   </div>
 </section>

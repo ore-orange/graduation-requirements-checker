@@ -208,8 +208,65 @@ class TimetableUploadConfirmationTest < ApplicationSystemTestCase
     assert_in_delta table, table_scroll_top, 1
   end
 
-  test '「表と連動」を外すと、片方だけが動く。入れ直すと、PDFが表の行に合う' do
-    uncheck '表と連動'
+  test '保存する前に取り込みの内容を確かめ、やめれば何も保存しない' do
+    @upload.rows.each { it.update!(confirmed: true) }
+    visit admin_timetable_upload_path(@upload)
+    click_on '保存する', exact: true
+    within('#save-dialog') do
+      assert_text 'sample.pdf'
+      assert_text '2026年度'
+      click_on 'やめる'
+    end
+    assert_no_selector '#save-dialog'
+    assert_equal 0, Course.offered.count
+
+    click_on '保存する', exact: true
+    click_on 'この内容で保存する'
+    assert_text '保存しました。講義の新規30件'
+    assert_equal 30, Course.offered.count
+  end
+
+  test '行を選ぶと、PDFの同じ行に印が付く。倍率を変えても、行を更新してもずれない' do
+    assert_no_selector '#pdf-marker'
+    select_row(2)
+    assert_marker_on(2)
+
+    click_on '幅に合わせる'
+    assert_marker_on(2)
+
+    find("#row-#{@upload.rows[3].id} input[type=checkbox]").click
+    assert_selector "#row-#{@upload.rows[3].id}.bg-emerald-50"
+    assert_marker_on(3)
+  end
+
+  test '位置の分からない行を選ぶと、PDFの印を消す' do
+    select_row(2)
+    assert_selector '#pdf-marker'
+    @upload.rows[4].update!(pdf_page: nil, pdf_y: nil)
+    visit admin_timetable_upload_path(@upload)
+    select_row(2)
+    assert_selector '#pdf-marker'
+    select_row(4)
+    assert_no_selector '#pdf-marker'
+  end
+
+  test '選んだ行がPDFの欄の外にあるときは、連動中だけPDFを送って見せる。表は動かさない' do
+    page.execute_script('document.querySelector("[data-scroll-sync-target=toggle]").checked = false')
+    page.execute_script('document.querySelector("[data-pdf-pane-target=scroll]").scrollTop = 99999')
+    sleep 0.2
+    away = pdf_scroll_top
+    select_row(0)
+    sleep 0.2
+    assert_in_delta away, pdf_scroll_top, 1
+
+    page.execute_script('document.querySelector("[data-scroll-sync-target=toggle]").checked = true')
+    select_row(1)
+    assert_eventually('印がPDFの欄に見えない') { marker_in_view? }
+    assert_equal 0, table_scroll_top
+  end
+
+  test '「連動スクロール」を外すと、片方だけが動く。入れ直すと、PDFが表の行に合う' do
+    uncheck '連動スクロール'
     before = pdf_scroll_top
     scroll_table_to(24)
     sleep 0.3
@@ -220,16 +277,16 @@ class TimetableUploadConfirmationTest < ApplicationSystemTestCase
     sleep 0.3
     assert_in_delta table, table_scroll_top, 1
 
-    check '表と連動'
+    check '連動スクロール'
     assert_eventually('PDFに25行目が見えない') { on_pdf?(24) }
   end
 
-  test '位置を持たない取り込みでは「表と連動」を出さない' do
+  test '位置を持たない取り込みでは「連動スクロール」を出さない' do
     @upload.rows.find_each { |row| row.update!(pdf_page: nil, pdf_y: nil) }
     visit admin_timetable_upload_path(@upload)
 
     assert_selector '#pdf-pane'
-    assert_no_field '表と連動'
+    assert_no_field '連動スクロール'
   end
 
   private
@@ -295,6 +352,29 @@ class TimetableUploadConfirmationTest < ApplicationSystemTestCase
   def on_table?(index)
     row = rect("#row-#{@upload.rows[index].id}")
     row['top'] >= rect('#rows-form thead')['bottom'] - 1 && row['bottom'] <= rect('#action-bar')['top'] + 1
+  end
+
+  def select_row(index)
+    find("#row-#{@upload.rows[index].id} input[name$='[name]']").click
+  end
+
+  # 印の真ん中が、その行のPDFの中での位置と合っているか
+  def assert_marker_on(index)
+    row = @upload.rows[index]
+    assert_eventually("印が#{index + 1}行目に無い") do
+      next false unless page.has_css?('#pdf-marker', wait: 0)
+
+      image = rect("img[alt=\"PDF #{row.pdf_page}ページ目\"]")
+      marker = rect('#pdf-marker')
+      (marker['top'] + (marker['height'] / 2) - image['top'] - (row.pdf_y * image['height'])).abs < 2 &&
+        (marker['width'] - image['width']).abs < 2
+    end
+  end
+
+  def marker_in_view?
+    marker = rect('#pdf-marker')
+    pane = rect('[data-pdf-pane-target="scroll"]')
+    marker['top'] >= pane['top'] && marker['bottom'] <= pane['bottom']
   end
 
   def assert_eventually(message)

@@ -5,11 +5,15 @@ import { Controller } from "@hotwired/stimulus"
 const COLUMNS_LEFT = 0.05
 const COLUMNS_RIGHT = 0.58
 
+// 選んだ行に付ける印の高さ。ページの高さに対する割合。行の高さは記録していないので、隣の行までの近いほうの距離を使い、この範囲に収める。
+const MARKER_MIN = 0.015
+const MARKER_MAX = 0.06
+
 // 取り込んだPDFを見比べるペイン。自分でスクロールして見る。
 // 初期倍率は、見比べる列が欄いっぱいになる大きさ。「初期倍率に戻す」でここに戻る。倍率を変えても、まん中に見えていたところがまん中に残る。
 // 倍率は入力欄に持ち、ペインは data-turbo-permanent で残るので、turbo:morph が来ても困らない。
 export default class extends Controller {
-  static targets = ["pane", "hidden", "scroll", "page", "zoom", "zoomValue", "pageNumber", "previous", "next"]
+  static targets = ["pane", "hidden", "scroll", "page", "zoom", "zoomValue", "pageNumber", "previous", "next", "marker"]
   // ページ画像の実寸(横幅px)。画像の読み込みを待たずに倍率を決められるよう、サーバーから受け取る。
   static values = { pageWidth: Number }
 
@@ -24,11 +28,15 @@ export default class extends Controller {
     this.nav = document.querySelector("header.sticky")
     this.navObserver = new ResizeObserver(() => document.documentElement.style.setProperty("--nav-height", `${this.nav.offsetHeight}px`))
     this.navObserver.observe(this.nav)
+    // 行が消えたり動いたりしても、印を合わせ直す
+    this.placeMarker = this.placeMarker.bind(this)
+    document.addEventListener("turbo:morph", this.placeMarker)
   }
 
   disconnect() {
     this.observer.disconnect()
     this.navObserver.disconnect()
+    document.removeEventListener("turbo:morph", this.placeMarker)
   }
 
   // 見比べる列だけを、欄いっぱいに出す
@@ -109,6 +117,39 @@ export default class extends Controller {
     this.nextTarget.disabled = page === this.pageTargets.length
   }
 
+  // 表の行に入ったとき・押したときに、PDFの同じ行に印を付ける
+  markRow(event) {
+    const row = event.target.closest("tbody[data-row-id]")
+    if (!row || !this.hasMarkerTarget) return
+
+    this.markedRow = row.id
+    this.placeMarker()
+    // 確認済みのチェックは見比べ終わったあとに付けるので、見ているところからPDFを動かさない
+    if (!this.markerTarget.hidden && event.target.type !== "checkbox") this.dispatch("marked", { detail: { marker: this.markerTarget } })
+  }
+
+  // 位置の分からない行(手で追加した行など)では、印を消す
+  placeMarker() {
+    const row = this.markedRow && document.getElementById(this.markedRow)
+    const page = row && this.pageTargets[Number(row.dataset.pdfPage) - 1]
+    this.markerTarget.hidden = !page
+    if (!page) return
+
+    const height = this.markerHeight(row) * page.offsetHeight
+    Object.assign(this.markerTarget.style, {
+      left: `${page.offsetLeft}px`,
+      width: `${page.offsetWidth}px`,
+      top: `${page.offsetTop + Number(row.dataset.pdfY) * page.offsetHeight - height / 2}px`,
+      height: `${height}px`
+    })
+  }
+
+  markerHeight(row) {
+    const others = Array.from(this.element.querySelectorAll(`tbody[data-pdf-page="${row.dataset.pdfPage}"]`))
+    const gaps = others.map((other) => Math.abs(other.dataset.pdfY - row.dataset.pdfY)).filter((gap) => gap > 0)
+    return Math.min(MARKER_MAX, Math.max(MARKER_MIN, Math.min(...gaps)))
+  }
+
   hide() {
     this.paneTarget.hidden = true
     this.hiddenTarget.hidden = false
@@ -133,6 +174,7 @@ export default class extends Controller {
     // 高さが変わったことを、スクロールの連動(scroll-sync)に知らせる
     this.dispatch("resized")
     this.updatePage()
+    this.placeMarker()
   }
 
   zoom() {

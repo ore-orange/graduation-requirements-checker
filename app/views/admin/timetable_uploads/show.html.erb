@@ -30,12 +30,12 @@
       列の割りはペインの hidden だけで決める(更新で作り直されても、隠した状態のまま崩れない) %>
   <%= tag.div class: 'group space-y-4 lg:grid lg:min-h-0 lg:flex-1 lg:grid-rows-1 lg:gap-4 lg:space-y-0 lg:has-[#pdf-pane:not([hidden])]:grid-cols-[minmax(0,1fr)_minmax(36rem,1fr)]',
               data: (with_pdf ? { controller: 'pdf-pane scroll-sync', pdf_pane_page_width_value: @upload.page_width,
-                                  action: 'pdf-pane:resized->scroll-sync#realign pdf-pane:went->scroll-sync#onPage resize@window->scroll-sync#realign' } : {}) do %>
+                                  action: 'pdf-pane:resized->scroll-sync#realign pdf-pane:went->scroll-sync#onPage pdf-pane:marked->scroll-sync#reveal resize@window->scroll-sync#realign' } : {}) do %>
   <%= render 'pdf_pane', upload: @upload if with_pdf %>
   <div id="table-pane" data-scroll-sync-target="table" class="min-w-0 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain">
   <%= form_with url: update_rows_admin_timetable_upload_path(@upload), method: :patch, id: 'rows-form',
                 data: { controller: 'checks scroll-to-error',
-                        action: 'focusin->add-row#select click->add-row#select' } do %>
+                        action: 'focusin->add-row#select click->add-row#select focusin->pdf-pane#markRow click->pdf-pane#markRow' } do %>
     <%# 更新をまたいでも行き先を覚えておく(morphで作り直されないようにする) %>
     <%= hidden_field_tag :after_row_id, nil, data: { add_row_target: 'rowId', turbo_permanent: true } %>
     <table class="w-full table-fixed text-sm">
@@ -112,9 +112,7 @@
   <% end %>
 </main>
 
-<%# 保存は別のformにして、下に固定したバーのボタンから form 属性で結び付ける %>
-<%= form_with url: commit_admin_timetable_upload_path(@upload), id: 'commit-form' do %><% end %>
-<div id="action-bar" class="fixed inset-x-0 bottom-0 z-40 border-t border-slate-300 lg:relative lg:shrink-0 bg-white/95 shadow-[0_-2px_8px_rgba(0,0,0,0.08)] backdrop-blur">
+<div id="action-bar" data-controller="modal" class="fixed inset-x-0 bottom-0 z-40 border-t border-slate-300 lg:relative lg:shrink-0 bg-white/95 shadow-[0_-2px_8px_rgba(0,0,0,0.08)] backdrop-blur">
   <div class="mx-auto flex w-full <%= content_width_class %> flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
     <% if @preview && !savable %>
       <ul class="max-h-24 w-full list-disc overflow-y-auto pl-5 text-sm text-red-900"><% @preview.errors.each do |message| %><li><%= message %></li><% end %></ul>
@@ -135,7 +133,7 @@
                      class: 'cursor-pointer rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50' %>
       <%# 無効のボタンはホバーを受け取れないので、外側の要素でツールチップを出す %>
       <span class="group relative inline-block">
-        <%= button_tag '保存する', type: 'submit', form: 'commit-form', disabled: !savable, 'aria-describedby': (save_reason ? 'save-reason' : nil),
+        <%= button_tag '保存する', type: 'button', disabled: !savable, data: { action: 'modal#open' }, 'aria-describedby': (save_reason ? 'save-reason' : nil),
                        class: "cursor-pointer rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700 #{'pointer-events-none cursor-not-allowed opacity-50' unless savable}" %>
         <% if save_reason %>
           <span role="tooltip" class="invisible absolute bottom-full right-0 z-50 mb-2 w-max max-w-xs rounded-lg bg-slate-900 px-3 py-2 text-xs text-white shadow-lg group-hover:visible"><%= save_reason %></span>
@@ -143,5 +141,27 @@
       </span>
     </div>
   </div>
+  <%# 年度や学期を間違えたまま保存しないように、取り込むときに選んだ内容を見せてから保存する %>
+  <% if savable %>
+    <dialog id="save-dialog" data-modal-target="dialog" data-action="click->modal#closeOnBackdrop" aria-labelledby="save-heading"
+            class="m-auto w-full max-w-lg rounded-2xl p-0 shadow-2xl backdrop:bg-slate-900/40">
+      <div class="space-y-4 p-6">
+        <h2 id="save-heading" class="text-base font-bold text-slate-900">この内容で保存しますか？</h2>
+        <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2 rounded-xl border border-slate-200 bg-slate-50 p-4">
+          <% upload_details(@upload).each do |label, value| %>
+            <dt class="text-sm text-slate-600"><%= label %></dt>
+            <dd class="font-bold break-all text-slate-900"><%= value %></dd>
+          <% end %>
+        </dl>
+        <p class="text-sm text-slate-700">講義の新規 <%= @preview.created %>件・更新 <%= @preview.updated %>件・変更なし <%= @preview.unchanged %>件</p>
+        <p class="text-sm text-slate-600">違うところがあるときは、保存せずに取り込みを破棄し、PDFを選び直してください。</p>
+        <%# 保存できずに同じ画面へ戻ったとき、開いたままにならないように、送るときに閉じる %>
+        <%= form_with url: commit_admin_timetable_upload_path(@upload), class: 'flex justify-end gap-3', data: { action: 'submit->modal#close' } do %>
+          <button type="button" data-action="modal#close" class="cursor-pointer rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50">やめる</button>
+          <%= button_tag 'この内容で保存する', type: 'submit', class: 'cursor-pointer rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700' %>
+        <% end %>
+      </div>
+    </dialog>
+  <% end %>
 </div>
 </div>

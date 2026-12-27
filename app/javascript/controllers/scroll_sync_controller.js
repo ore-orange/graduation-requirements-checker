@@ -60,6 +60,19 @@ export default class extends Controller {
     this.moveTable(line >= 0 && line <= 1 ? line : undefined)
   }
 
+  // 表で選んだ行の印がPDFの欄の外にあれば、見えるところまでPDFだけを送る。連動を切っている間は動かさない。
+  reveal({ detail: { marker } }) {
+    if (!this.working()) return
+
+    const pane = this.scrollTarget.getBoundingClientRect()
+    const mark = marker.getBoundingClientRect()
+    if (mark.top >= pane.top && mark.bottom <= pane.top + this.scrollTarget.clientHeight) return
+
+    this.scrollTarget.scrollTop += mark.top + mark.height / 2 - pane.top - this.scrollTarget.clientHeight / 2
+    this.seenPdf = this.scrollTarget.scrollTop
+    this.pdfLeads = true
+  }
+
   // 確認済みにしたあとなど、更新で行の高さが変わることがある。PDFを自分で送ったあとなら、見ているところを動かさない。
   onMorph() {
     if (!this.pdfLeads) this.align(this.line)

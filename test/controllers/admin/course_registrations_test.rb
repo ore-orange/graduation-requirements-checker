@@ -67,6 +67,11 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     TimetableUpload.order(:id).last
   end
 
+  # 保存の前に出す小窓の { 項目 => 値 }
+  def save_dialog_items
+    css_select('#save-dialog dt').map { it.text.squish }.zip(css_select('#save-dialog dd').map { it.text.squish }).to_h
+  end
+
   def create_large_upload(count = 35)
     upload = TimetableUpload.create!(semester: '前期', year: 2026, department: sample_department,
                                      source_filename: 'big.pdf')
@@ -145,6 +150,22 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     get admin_timetable_upload_path(upload), env: ENV_LOCAL
     assert_select '#action-bar', text: /講義の新規 #{upload.rows.size}件・更新 0件・変更なし 0件/
     assert_select 'button:not([disabled])', text: '保存する'
+  end
+
+  test '保存の前に、ファイル名・年度・学期・学部・学科を確かめる小窓を出す' do
+    upload = create_upload
+    get admin_timetable_upload_path(upload), env: ENV_LOCAL
+    assert_select '#save-dialog', count: 0
+
+    upload.rows.each { it.update!(confirmed: true) }
+    get admin_timetable_upload_path(upload), env: ENV_LOCAL
+    assert_equal({ 'ファイル名' => upload.source_filename, '年度' => '2026年度', '学期' => '前期',
+                   '学部' => sample_department.faculty.name, '学科' => sample_department.name }, save_dialog_items)
+    assert_select "#save-dialog form[action='#{commit_admin_timetable_upload_path(upload)}'] button", text: 'この内容で保存する'
+
+    upload.update!(department: nil)
+    get admin_timetable_upload_path(upload), env: ENV_LOCAL
+    assert_equal %w[共通教育 なし], save_dialog_items.values_at('学部', '学科')
   end
 
   test '確認済みなのに保存できない行があれば、理由を下のバーに出す' do
