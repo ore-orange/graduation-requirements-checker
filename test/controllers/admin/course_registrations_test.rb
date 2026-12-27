@@ -128,19 +128,19 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     [1, 2].each { |page| File.binwrite(upload.images_dir.join("p#{page}.png"), 'png') }
 
     get admin_timetable_upload_path(upload), env: ENV_LOCAL
-    assert_select 'thead[data-controller=pdf-pane] tr#pdf-pane-row'
+    assert_select '[data-controller=pdf-pane] section#pdf-pane'
     assert_select "img[src='#{page_image_admin_timetable_upload_path(upload, 1)}']"
     assert_select "img[src='#{page_image_admin_timetable_upload_path(upload, 2)}']"
     assert_select 'button', text: '幅に合わせる'
     assert_select 'button[data-page="2"]', text: '2'
     # 更新のたびにペインが作り直されると、倍率や高さ、隠した状態が戻ってしまう
-    assert_select 'tr#pdf-pane-row[data-turbo-permanent]'
-    assert_select 'tr#pdf-pane-hidden-row[data-turbo-permanent]'
+    assert_select '#pdf-pane[data-turbo-permanent]'
+    assert_select '#pdf-pane-hidden[data-turbo-permanent]'
 
     without_images = create_upload
     get admin_timetable_upload_path(without_images), env: ENV_LOCAL
     assert_response :success
-    assert_select 'tr#pdf-pane-row', 0
+    assert_select '#pdf-pane', 0
   end
 
   test 'upload rejects files that are not pdfs and unknown semesters' do

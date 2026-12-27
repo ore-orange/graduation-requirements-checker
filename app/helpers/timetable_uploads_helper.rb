@@ -15,10 +15,11 @@ module TimetableUploadsHelper
     course.general_education? ? '共通教育' : '—'
   end
 
-  # 決まった値から選ばせるプルダウン。PDFの値が選択肢に無いときも、値を失わないよう選択肢外として残す。
-  def choice_options(choices, current)
-    items = choices.map { |choice| [choice, choice] }
-    items << ["#{current}（選択肢にありません）", current] if current.present? && choices.exclude?(current)
+  # 年次のプルダウン。欄をせまくできるよう、続いた年次は「1〜4」と見せる。送る値は「1・2・3・4」のまま変えない。
+  # PDFの値が選択肢に無いときも、値を失わないよう選択肢外として残す。
+  def grade_options(current)
+    items = GRADE_CHOICES.map { |choice| [choice.sub(/・.*・|・/, '〜'), choice] }
+    items << ["#{current}（選択肢にありません）", current] if current.present? && GRADE_CHOICES.exclude?(current)
     options_for_select([['', '']] + items, current.to_s)
   end
 end

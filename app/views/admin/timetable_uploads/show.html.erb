@@ -7,9 +7,11 @@
 <% content_for :wide, true %>
 <% savable = @preview&.ok? %>
 <% save_reason = savable ? nil : (@preview.nil? ? "あと#{@upload.unconfirmed_count}行を確認済みにすると保存できます" : '直す点があります。下の「保存の内容」を確認してください') %>
+<% with_pdf = @upload.page_count.positive? %>
 <% field_class = 'w-full rounded border border-slate-300 bg-white px-1.5 py-1' %>
 <div data-controller="add-row">
-<div class="space-y-6 pb-32">
+<%# 広い画面では、下の余白をペインの下端(下から5rem)に合わせる。余らせると、最後まで送ったときにPDFが上へ押し出される %>
+<div class="space-y-6 pb-32 lg:pb-4">
   <header>
     <%= link_to '← 講義データ登録', admin_course_registrations_path, class: 'text-sm font-semibold text-slate-700 underline underline-offset-4' %>
     <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
@@ -27,6 +29,12 @@
 
   <%= render 'shared/toast' %>
 
+  <%# 左にPDF、右に登録する項目。PDFを隠したときと画像が無いときは、表が全幅になる。
+      列の割りはペインの hidden だけで決める(更新で作り直されても、隠した状態のまま崩れない) %>
+  <%= tag.div class: 'group space-y-4 lg:grid lg:gap-4 lg:space-y-0 lg:has-[#pdf-pane:not([hidden])]:grid-cols-[minmax(0,1fr)_minmax(36rem,1fr)]',
+              data: (with_pdf ? { controller: 'pdf-pane', pdf_pane_page_width_value: @upload.page_width } : {}) do %>
+  <%= render 'pdf_pane', upload: @upload if with_pdf %>
+  <div class="min-w-0">
   <%= form_with url: update_rows_admin_timetable_upload_path(@upload), method: :patch, id: 'rows-form',
                 data: { controller: 'checks scroll-to-error',
                         action: 'focusin->add-row#select click->add-row#select' } do %>
@@ -34,14 +42,23 @@
     <%= hidden_field_tag :after_row_id, nil, data: { add_row_target: 'rowId', turbo_permanent: true } %>
     <table class="w-full table-fixed text-sm">
       <colgroup>
-        <col class="w-28"><col class="w-24"><col><col class="w-14"><col class="w-24"><col class="w-16">
+        <col class="w-28"><col class="w-24"><col><col class="w-14"><col class="w-20"><col class="w-16">
       </colgroup>
-      <% with_pdf = @upload.page_count.positive? %>
-      <thead class="sticky top-0 z-10 bg-slate-100 text-left text-slate-700 shadow-sm"
-             <%= tag.attributes(data: { controller: 'pdf-pane', pdf_pane_page_width_value: @upload.page_width }) if with_pdf %>>
-        <%= render 'pdf_pane', upload: @upload if with_pdf %>
-        <tr data-pdf-pane-target="headRow">
-          <% %w[講義コード 科目番号 科目名 単位 年次].each do |label| %><th class="px-1.5 py-2"><%= label %></th><% end %>
+      <%# ナビ(4rem)のすぐ下に止める。せまい画面では、上に残るPDF(19rem)の下に止める %>
+      <thead class="sticky top-16 z-10 bg-slate-100 text-left text-slate-700 shadow-sm max-lg:group-has-[#pdf-pane:not([hidden])]:top-[23rem]">
+        <tr>
+          <th class="px-1.5 py-2">講義コード</th>
+          <th class="px-1.5 py-2">科目番号</th>
+          <th class="px-1.5 py-2">
+            科目名
+            <%# 隠したあと、表のどこを見ていても戻せるように、上に残る見出しの中に置く %>
+            <% if with_pdf %>
+              <button type="button" id="pdf-pane-hidden" hidden data-turbo-permanent data-pdf-pane-target="hidden" data-action="pdf-pane#show"
+                      class="ml-2 rounded border border-slate-400 bg-white px-2 py-0.5 text-xs font-semibold hover:bg-slate-50">PDFを表示する</button>
+            <% end %>
+          </th>
+          <th class="px-1.5 py-2">単位</th>
+          <th class="px-1.5 py-2">年次</th>
           <th class="px-1.5 py-2 text-center">
             <label class="flex flex-col items-center gap-0.5 text-xs font-semibold">
               <input type="checkbox" data-checks-target="all" data-action="change->checks#toggleAll" class="size-4" aria-label="全部の行を確認済みにする">
@@ -59,7 +76,7 @@
             <td class="p-1.5"><%= text_field_tag "#{key}[course_number]", row.course_number, class: field_class, 'aria-label': "#{row.name} 科目番号" %></td>
             <td class="p-1.5"><%= text_field_tag "#{key}[name]", row.name, class: field_class, 'aria-label': "#{row.name} 科目名" %></td>
             <td class="p-1.5"><%= number_field_tag "#{key}[credits]", row.credits, min: 0, max: 999, step: 1, class: field_class, 'aria-label': "#{row.name} 単位" %></td>
-            <td class="p-1.5"><%= select_tag "#{key}[grade_text]", choice_options(TimetableUploadsHelper::GRADE_CHOICES, row.grade_text), class: field_class, 'aria-label': "#{row.name} 年次" %></td>
+            <td class="p-1.5"><%= select_tag "#{key}[grade_text]", grade_options(row.grade_text), class: field_class, 'aria-label': "#{row.name} 年次" %></td>
             <td class="p-1.5 text-center">
               <%= check_box_tag "confirmed[#{row.id}]", '1', row.confirmed, class: 'mt-1.5 size-4', 'aria-label': "#{row.name} 確認済み",
                                                                  data: { checks_target: 'box', row_id: row.id, action: 'change->checks#toggle' } %>
@@ -93,7 +110,7 @@
     </table>
   <% end %>
 
-  <section aria-labelledby="commit-heading" class="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs">
+  <section aria-labelledby="commit-heading" class="mt-6 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs">
     <h2 id="commit-heading" class="text-base font-bold text-slate-900">保存の内容</h2>
     <% if @preview.nil? %>
       <p class="mt-2 text-slate-700">未確認の行が <%= @upload.unconfirmed_count %>行 あります。すべて確認済みにすると保存できます。</p>
@@ -104,11 +121,13 @@
       <ul class="mt-2 list-disc space-y-1 pl-5 text-red-900"><% @preview.errors.each do |message| %><li><%= message %></li><% end %></ul>
     <% end %>
   </section>
+  </div>
+  <% end %>
 </div>
 
 <%# 保存は別のformにして、下に固定したバーのボタンから form 属性で結び付ける %>
 <%= form_with url: commit_admin_timetable_upload_path(@upload), id: 'commit-form' do %><% end %>
-<div class="fixed inset-x-0 bottom-0 z-40 border-t border-slate-300 bg-white/95 shadow-[0_-2px_8px_rgba(0,0,0,0.08)] backdrop-blur">
+<div id="action-bar" class="fixed inset-x-0 bottom-0 z-40 border-t border-slate-300 bg-white/95 shadow-[0_-2px_8px_rgba(0,0,0,0.08)] backdrop-blur">
   <div class="mx-auto flex w-full <%= content_width_class %> flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
     <p class="text-sm text-slate-800">
       <span class="font-semibold">未確認 <%= @upload.unconfirmed_count %>行</span>
