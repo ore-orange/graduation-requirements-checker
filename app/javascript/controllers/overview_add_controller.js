@@ -5,13 +5,23 @@ import { Controller } from "@hotwired/stimulus"
 export default class extends Controller {
   static targets = ["dialog"]
 
-  open({ params: { row, semester, term, termLabel, submitLabel } }) {
+  // 箱の計画表の一覧は、小窓を1つだけ置き、区分（node）も開くときに差し込む。
+  open({ params: { row, semester, term, termLabel, submitLabel, node, nodeName } }) {
     const dialog = this.dialogTargets.find((target) => target.dataset.row === row && target.dataset.semester === semester)
 
-    dialog.querySelector("[data-term-field]").value = term
-    dialog.querySelector("[data-term-name]").textContent = termLabel
-    dialog.querySelector("[type=submit]").value = submitLabel
+    this.fill(dialog, "[data-term-field]", (field) => { field.value = term })
+    this.fill(dialog, "[data-term-name]", (element) => { element.textContent = termLabel })
+    this.fill(dialog, "[type=submit]", (button) => { button.value = submitLabel })
+    if (node !== undefined) {
+      this.fill(dialog, "[data-node-field]", (field) => { field.value = node })
+      this.fill(dialog, "[data-node-name]", (element) => { element.textContent = nodeName })
+    }
     dialog.showModal()
+  }
+
+  // 小窓の中に同じ欄が複数あるとき（講義を選ぶ欄と、自分で足す欄）も、すべてに入れる。
+  fill(dialog, selector, set) {
+    dialog.querySelectorAll(selector).forEach(set)
   }
 
   close({ target }) {
