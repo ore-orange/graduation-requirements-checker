@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_22_020000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_22_030000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -123,7 +123,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_020000) do
     t.datetime "updated_at", null: false
     t.string "enrollment_status", default: "unknown", null: false
     t.boolean "approval_confirmed"
+    t.bigint "requirement_node_id"
     t.index ["course_id"], name: "index_student_courses_on_course_id"
+    t.index ["requirement_node_id"], name: "index_student_courses_on_requirement_node_id"
     t.index ["student_id", "academic_year"], name: "index_student_courses_on_student_id_and_academic_year"
     t.index ["student_id"], name: "index_student_courses_on_student_id"
     t.check_constraint "academic_year >= 1 AND academic_year <= 9999", name: "student_courses_year_range"
@@ -213,6 +215,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_020000) do
   add_foreign_key "requirement_sets", "programs"
   add_foreign_key "sessions", "users"
   add_foreign_key "student_courses", "courses"
+  add_foreign_key "student_courses", "requirement_nodes", on_delete: :nullify
   add_foreign_key "student_courses", "students"
   add_foreign_key "student_program_assignments", "programs"
   add_foreign_key "student_program_assignments", "students"
