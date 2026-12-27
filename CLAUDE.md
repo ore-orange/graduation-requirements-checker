@@ -14,6 +14,8 @@
 
 ## テスト・脆弱性チェックのコマンド
 
+テストを行う場合は、Docker を起動し、デモ用環境（`compose.yml` で立ち上げるローカルの環境）で行う。
+
 README に書かれたコマンドを使う。web コンテナが起動していない場合は先に `docker compose up -d` する。
 
 | 目的 | コマンド |
@@ -25,6 +27,10 @@ README に書かれたコマンドを使う。web コンテナが起動してい
 | 脆弱性チェック: gem の既知脆弱性 | `docker compose exec web bin/bundler-audit` |
 | 脆弱性チェック: JS 依存の脆弱性 | `docker compose exec web bin/importmap audit` |
 | RuboCop の自動修正 | `docker compose exec web bin/rubocop -a` |
+
+## gem の追加
+
+- `Gemfile`・`Gemfile.lock` に Mac 用の gem（`arm64-darwin` などのプラットフォーム向け）を追加しない。
 
 ## ブランチ名
 
