@@ -99,8 +99,10 @@
 
     <% if !@any_course %>
       <p class="mt-4 rounded-lg bg-slate-50 p-4 text-slate-600">まだ保存された講義はありません。「講義を追加」からPDFを取り込んでください。</p>
+    <% elsif !@search.filtered? %>
+      <%= render 'registered_terms', rows: @registered_terms %>
     <% elsif @courses.empty? %>
-      <p class="mt-4 rounded-lg bg-slate-50 p-4 text-slate-600">条件に当たる講義がありません。条件を変えるか、「条件を消す」で全件に戻してください。</p>
+      <p class="mt-4 rounded-lg bg-slate-50 p-4 text-slate-600">条件に当たる講義がありません。条件を変えるか、「条件を消す」で登録状況に戻ってください。</p>
     <% else %>
       <div class="mt-4 overflow-x-auto">
         <table class="w-full min-w-[60rem] text-left text-sm">

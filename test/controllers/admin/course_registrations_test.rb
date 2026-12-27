@@ -67,6 +67,11 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     TimetableUpload.order(:id).last
   end
 
+  # 登録状況の表の、1行ごとの値(「講義を見る」の列は除く)
+  def registered_rows
+    css_select('#registered-terms tbody tr').map { |row| row.css('td').map { it.text.squish }.first(5) }
+  end
+
   # 保存の前に出す小窓の { 項目 => 値 }
   def save_dialog_items
     css_select('#save-dialog dt').map { it.text.squish }.zip(css_select('#save-dialog dd').map { it.text.squish }).to_h
@@ -86,7 +91,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     import_rows([{ '学期' => '前期', '講義コード' => '1', '科目番号' => '工共100', '科目名' => '工学基礎演習',
                    '単位' => '2', '受講年次' => '1', '要確認' => '' }])
 
-    get admin_course_registrations_path, env: ENV_LOCAL
+    get admin_course_registrations_path(year: 2026), env: ENV_LOCAL
 
     assert_response :success
     assert_select 'nav a[aria-current=page]', text: '講義データ登録'
@@ -272,11 +277,11 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     assert_select 'a', text: '条件を消す', count: 0
   end
 
-  test '取り込んだ講義があれば、便覧の科目も一覧に出る' do
+  test '取り込んだ講義があれば、便覧の科目も絞り込んだ一覧に出る' do
     Course.create!(course_number: 'T1234', name: '便覧の科目', credits: 2)
     import_rows([offering_row(lecture_code: 'k001', name: '情報処理概論', course_number: '工共100')])
 
-    get admin_course_registrations_path, env: ENV_LOCAL
+    get admin_course_registrations_path(course_number: '1'), env: ENV_LOCAL
 
     assert_select 'td', text: '情報処理概論'
     assert_select 'td', text: '便覧の科目'
@@ -286,7 +291,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     Course.create!(course_number: 'T1234', name: '便覧の科目', credits: 2)
     import_rows([offering_row(lecture_code: 'k001', name: '情報処理概論', course_number: '工共100')])
 
-    get admin_course_registrations_path, env: ENV_LOCAL
+    get admin_course_registrations_path(course_number: '1'), env: ENV_LOCAL
 
     assert_select 'tbody tr' do |rows|
       row = rows.find { |candidate| candidate.text.include?('便覧の科目') }
@@ -298,10 +303,36 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
   test '保存済みの講義には年度と学部・学科が出る' do
     import_rows([offering_row(lecture_code: 'k001', name: '情報処理概論', course_number: '工共100')])
 
-    get admin_course_registrations_path, env: ENV_LOCAL
+    get admin_course_registrations_path(course_number: '1'), env: ENV_LOCAL
 
     assert_select 'td', text: '2026'
     assert_select 'td', text: "#{sample_department.faculty.name} #{sample_department.name}"
+  end
+
+  test '絞り込んでいないときは講義を出さず、登録されている年度・学期・学部・学科と件数を出す' do
+    import_rows([offering_row(lecture_code: 'k001', name: '情報処理概論'), offering_row(lecture_code: 'k002')])
+    import_rows([offering_row(lecture_code: 'k003').merge('学期' => '後期')])
+    TimetableImport::Importer.new([offering_row(name: '大学英語')], year: 2025, department_id: nil).call(apply: true)
+
+    get admin_course_registrations_path, env: ENV_LOCAL
+
+    assert_select 'td', text: '情報処理概論', count: 0
+    assert_select 'nav[aria-label=ページ送り]', count: 0
+    assert_equal [['2026年度', sample_department.faculty.name, sample_department.name, '2件', '1件'],
+                  ['2025年度', '共通教育', 'なし', '1件', '—']], registered_rows
+  end
+
+  test '登録状況の行から、その年度・学部・学科の講義だけを開ける' do
+    import_rows([offering_row(lecture_code: 'k001', name: '情報処理概論')])
+    TimetableImport::Importer.new([offering_row(name: '大学英語')], year: 2026, department_id: nil).call(apply: true)
+
+    { '共通教育' => %w[大学英語 情報処理概論], sample_department.name => %w[情報処理概論 大学英語] }.each do |label, (shown, hidden)|
+      get admin_course_registrations_path, env: ENV_LOCAL
+      get css_select('#registered-terms tbody tr').find { it.text.include?(label) }.at_css('a')['href'], env: ENV_LOCAL
+      assert_select 'td', text: shown
+      assert_select 'td', text: hidden, count: 0
+      assert_select '#registered-terms', count: 0
+    end
   end
 
   test '年度・学部・学科で絞り込むプルダウンが検索バーにある' do
@@ -675,10 +706,10 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     end
     import_rows(rows)
 
-    get admin_course_registrations_path, env: ENV_LOCAL
+    get admin_course_registrations_path(name: '科目'), env: ENV_LOCAL
     assert_select 'nav[aria-label=ページ送り]', 1
     assert_select 'tbody tr', 30
-    get admin_course_registrations_path(page: 2), env: ENV_LOCAL
+    get admin_course_registrations_path(name: '科目', page: 2), env: ENV_LOCAL
     assert_select 'tbody tr', 5
   end
 
