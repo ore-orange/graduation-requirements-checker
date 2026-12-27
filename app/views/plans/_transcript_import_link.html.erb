@@ -1,0 +1,4 @@
+<%# 成績表のPDFから、修得済みの科目を読み取る画面へのボタン。履修時間割表の読み取り（plans/_enrollment_import_link）と並べ、見た目もそろえる %>
+<%= link_to '成績表から読み取る', new_transcript_import_path,
+            class: 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 transition',
+            data: { transcript_import_link: true } %>
