@@ -44,7 +44,8 @@ module TimetableImport
     # 横線は y=20,40,60,80、縦線は列の境目。horizontal で横線を差し替えられる。
     def page(chars, horizontal: [20, 40, 60, 80].map { |y| line(y, 10, RIGHT) }, short: [])
       vertical = (COLUMNS.values + [RIGHT]).map { |x| line(x, 20, 80) }
-      PdfLayout::Page.new(chars: chars, horizontal_lines: horizontal, vertical_lines: vertical, short_lines: short)
+      PdfLayout::Page.new(chars: chars, horizontal_lines: horizontal, vertical_lines: vertical, short_lines: short,
+                          height: 500)
     end
 
     def table(chars = header_words + course(55, FIRST) + course(75, SECOND), **)

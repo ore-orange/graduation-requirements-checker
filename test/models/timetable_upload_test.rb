@@ -6,7 +6,8 @@ require 'minitest/mock'
 class TimetableUploadTest < ActiveSupport::TestCase
   # PDFから読み取った1科目ぶんの行(TimetableImport::TimetableRows.read が返す形)。読めなかった値は空で、要確認が付く。
   ROWS = [{ '学期' => '前期', '講義コード' => '610000071', '科目番号' => '', '科目名' => '演習', '単位' => '',
-            '受講年次' => '', '備考' => '', '要確認' => '科目番号なし' }].freeze
+            '受講年次' => '', '備考' => '', '要確認' => '科目番号なし',
+            'ページ' => 2, '縦の位置' => 0.25 }].freeze
 
   def build_upload(renderer)
     TimetableImport::TimetableRows.stub(:read, ROWS) do
@@ -42,6 +43,12 @@ class TimetableUploadTest < ActiveSupport::TestCase
     assert_equal 2113, upload.page_width
     assert_equal png_header(2113), File.binread(upload.page_image_path(1))
     assert_nil upload.page_image_path(2)
+  end
+
+  test 'build_from_pdf keeps where each row is on the PDF' do
+    row = build_upload(method(:write_one_page)).rows.first
+
+    assert_equal [2, 0.25], [row.pdf_page, row.pdf_y]
   end
 
   test 'an upload still works when the pages cannot be rendered' do

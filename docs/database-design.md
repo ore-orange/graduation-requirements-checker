@@ -41,7 +41,7 @@ erDiagram
 | student_courses | student/course/academic_year必須。enrollment_statusはcompleted/registered/in_progress/failed/unknown。semester/grade/credits_earnedはNULL可、approval_confirmedは三値 |
 | student_program_assignments | student/program/status必須、assigned_at/ended_at任意 |
 | planned_courses | student/course必須、組み合わせは一意。将来科目の一覧として保存し、年度・学期を持たない |
-| timetable_uploads / timetable_upload_rows | 講義データ登録画面でアップロードしたPDFの確認待ちデータ。year（年度）とdepartment（開講学科）はsemesterと同じく必須で、アップロードのモーダルで人が選ぶ。値はPDFの表記のまま文字列で持ち、確認済みの行だけを保存時にcoursesへ入れ、保存または破棄で消える。PDF本体は保存しない。保存できるのは人が確認済みにした行だけ。講義の同一性は年度・学期・講義コードで決まるので、既存の科目に紐づけるかどうかを人に選ばせる仕組みは持たない |
+| timetable_uploads / timetable_upload_rows | 講義データ登録画面でアップロードしたPDFの確認待ちデータ。year（年度）とdepartment（開講学科）はsemesterと同じく必須で、アップロードのモーダルで人が選ぶ。値はPDFの表記のまま文字列で持ち、確認済みの行だけを保存時にcoursesへ入れ、保存または破棄で消える。PDF本体は保存しない。保存できるのは人が確認済みにした行だけ。講義の同一性は年度・学期・講義コードで決まるので、既存の科目に紐づけるかどうかを人に選ばせる仕組みは持たない。pdf_page・pdf_yは行がPDFのどこにあるか（ページ番号と、ページの高さに対する割合）で、確認画面のスクロールの連動に使う。手で追加した行では空 |
 
 外部キーにカスケード削除は指定せず、Modelも履歴がある親のdestroyを拒否する。
 データの削除・退会・保持期間は別途仕様が必要。個人情報を永続保持する方針ではない。

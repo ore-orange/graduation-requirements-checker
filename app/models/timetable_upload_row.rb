@@ -8,7 +8,8 @@ class TimetableUploadRow < ApplicationRecord
   # PDF解析の出力(日本語の見出しをキーにしたハッシュ)から列の値を作る
   def self.attributes_from_parsed(row, index)
     { position: index, lecture_code: row['講義コード'], course_number: row['科目番号'], name: row['科目名'],
-      credits: row['単位'], grade_text: row['受講年次'], note: row['備考'], review_reason: row['要確認'].presence }
+      credits: row['単位'], grade_text: row['受講年次'], note: row['備考'], review_reason: row['要確認'].presence,
+      pdf_page: row['ページ'], pdf_y: row['縦の位置'] }
   end
 
   # 画面から送られた値を反映する(保存はしない)。

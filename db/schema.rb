@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_27_010000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_27_020000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -166,6 +166,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_010000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.boolean "added_by_hand", default: false, null: false
+    t.integer "pdf_page"
+    t.float "pdf_y"
     t.index ["timetable_upload_id", "position"], name: "idx_on_timetable_upload_id_position_b91dfae42d", unique: true
     t.index ["timetable_upload_id"], name: "index_timetable_upload_rows_on_timetable_upload_id"
   end

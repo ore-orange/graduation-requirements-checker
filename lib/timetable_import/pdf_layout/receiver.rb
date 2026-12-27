@@ -20,7 +20,7 @@ module TimetableImport
 
       def layout
         Page.new(chars: chars, horizontal_lines: lines(:horizontal, LONG), vertical_lines: lines(:vertical, LONG),
-                 short_lines: lines(:horizontal, SHORT))
+                 short_lines: lines(:horizontal, SHORT), height: @page.rectangles[:MediaBox].height)
       end
 
       # ここから下は、PDFの線を引く命令。pdf-reader が命令の名前に合わせて呼ぶ。

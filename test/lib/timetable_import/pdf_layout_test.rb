@@ -56,6 +56,10 @@ module TimetableImport
                    chars.map { |char| [char.x, char.y, char.width, char.size].map { it.round(2) } })
     end
 
+    test 'reads the height of the page' do
+      assert_in_delta 800.0, read_page(text('(61) Tj')).height
+    end
+
     test 'keeps half-width spaces, which pdf-reader itself leaves out' do
       chars = read_page(text('(6 1) Tj')).chars
 

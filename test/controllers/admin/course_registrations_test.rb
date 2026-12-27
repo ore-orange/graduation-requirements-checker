@@ -128,7 +128,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     [1, 2].each { |page| File.binwrite(upload.images_dir.join("p#{page}.png"), 'png') }
 
     get admin_timetable_upload_path(upload), env: ENV_LOCAL
-    assert_select '[data-controller=pdf-pane] section#pdf-pane'
+    assert_select '[data-controller~=pdf-pane] section#pdf-pane'
     assert_select "img[src='#{page_image_admin_timetable_upload_path(upload, 1)}']"
     assert_select "img[src='#{page_image_admin_timetable_upload_path(upload, 2)}']"
     assert_select 'button', text: '幅に合わせる'

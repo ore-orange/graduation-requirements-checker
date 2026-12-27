@@ -6,7 +6,7 @@ const COLUMNS_LEFT = 0.05
 const COLUMNS_RIGHT = 0.58
 
 // 取り込んだPDFを見比べるペイン。自分でスクロールして見る。
-// 既定は「列に合わせる」。倍率を変えても、まん中に見えていたところがまん中に残る。
+// 初期倍率は、見比べる列が欄いっぱいになる大きさ。「初期倍率に戻す」でここに戻る。倍率を変えても、まん中に見えていたところがまん中に残る。
 // 倍率は入力欄に持ち、ペインは data-turbo-permanent で残るので、turbo:morph が来ても困らない。
 export default class extends Controller {
   static targets = ["pane", "hidden", "scroll", "page", "zoom", "zoomValue"]
@@ -18,10 +18,16 @@ export default class extends Controller {
     // 欄の幅が変わったら、選んでいる合わせ方でやり直す。自分で倍率を決めたあとは変えない。
     this.observer = new ResizeObserver(() => this.refit())
     this.observer.observe(this.scrollTarget)
+    // せまい画面では上のメニューが折り返して高くなる。その下に止められるように、高さをCSSに渡す。
+    // この要素に付けると更新(turbo:morph)で消えるので、html に付ける
+    this.nav = document.querySelector("header.sticky")
+    this.navObserver = new ResizeObserver(() => document.documentElement.style.setProperty("--nav-height", `${this.nav.offsetHeight}px`))
+    this.navObserver.observe(this.nav)
   }
 
   disconnect() {
     this.observer.disconnect()
+    this.navObserver.disconnect()
   }
 
   // 見比べる列だけを、欄いっぱいに出す
@@ -71,6 +77,7 @@ export default class extends Controller {
   show() {
     this.hiddenTarget.hidden = true
     this.paneTarget.hidden = false
+    this.dispatch("resized")
   }
 
   setZoom(next) {
@@ -83,6 +90,8 @@ export default class extends Controller {
     this.zoomValueTarget.value = percent
     this.scrollTarget.scrollLeft = centerRatio * this.scrollTarget.scrollWidth - this.scrollTarget.clientWidth / 2
     this.fitted = null
+    // 高さが変わったことを、スクロールの連動(scroll-sync)に知らせる
+    this.dispatch("resized")
   }
 
   zoom() {

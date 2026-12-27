@@ -3,6 +3,7 @@
 module TimetableImport
   # 授業時間配当表PDFの全ページを、講義1件ずつの行にする。
   # 行は、日本語の見出しをキーにしたハッシュ。確認画面(TimetableUploadRow.attributes_from_parsed)と保存はこの形を受け取る。
+  # 「ページ」(1から)と「縦の位置」(ページの高さに対する割合)は、確認画面でPDFと表のスクロールを連動させるのに使う。
   # 読み取りに自信のない値には「要確認」に理由を入れる。人が直して空にするまでDBには保存されない。
   class TimetableRows
     # PDFを読んで行を返す。読めないPDFは PdfLayout::Error になる。
@@ -19,10 +20,13 @@ module TimetableImport
     # 見出しの無いページ(前のページの続き)は、前のページの見出しで読む。
     def rows
       header = nil
-      @pages.flat_map do |page|
+      @pages.each_with_index.flat_map do |page, index|
         table = PageTable.new(page)
         header = table.header || header
-        table.codes.map { |code| build_row(code, table.cells(code, header || {})) }
+        table.codes.map do |code|
+          place = { 'ページ' => index + 1, '縦の位置' => code.y / page.height.to_f }
+          build_row(code, table.cells(code, header || {})).merge(place)
+        end
       end
     end
 

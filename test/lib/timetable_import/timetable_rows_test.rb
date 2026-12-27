@@ -14,6 +14,7 @@ module TimetableImport
                '備考' => '備考' }.freeze
     RIGHT = 460
     SIZE = 8.0
+    HEIGHT = 500 # ページの高さ
 
     BASE = { '講義コード' => '610000071', '科目番号' => '工共100', '科目名' => '工学基礎演習', '単位' => '2',
              '必修選択' => '必', '受講年次' => '1', '曜日' => '月', '時限' => '1', '開講区分' => '半年',
@@ -38,7 +39,7 @@ module TimetableImport
       heights = [20, 40] + courses.each_index.map { |index| 60 + (20 * index) }
       PdfLayout::Page.new(chars: chars, horizontal_lines: heights.map { |y| line(y, 10, RIGHT) },
                           vertical_lines: (COLUMNS.values + [RIGHT]).map { |x| line(x, 20, heights.last) },
-                          short_lines: short)
+                          short_lines: short, height: HEIGHT)
     end
 
     def rows(*pages, semester: '前期') = TimetableRows.new(pages, semester: semester).rows
@@ -51,8 +52,18 @@ module TimetableImport
       assert_equal(
         { '学期' => '後期', '講義コード' => '610000071', '科目番号' => '工共100', '科目名' => '英語講読演習 中級',
           '単位' => '2', '受講年次' => '1・2・3・4', '備考' => '※備考', '要確認' => '' },
-        rows(page(BASE.merge(written)), semester: '後期').first
+        rows(page(BASE.merge(written)), semester: '後期').first.except('ページ', '縦の位置')
       )
+    end
+
+    test 'tells which page each lecture is on, and how far down the page as a ratio' do
+      second = BASE.merge('講義コード' => '610002071')
+      third = BASE.merge('講義コード' => '610003071')
+
+      # 講義の文字の下端は、1件目が y=55、2件目が y=75
+      places = rows(page(BASE, second), page(third, header: false)).map { it.values_at('ページ', '縦の位置') }
+
+      assert_equal [[1, 0.11], [1, 0.15], [2, 0.11]], places
     end
 
     test 'ignores the requirement, weekday, period and term columns, whatever they say' do

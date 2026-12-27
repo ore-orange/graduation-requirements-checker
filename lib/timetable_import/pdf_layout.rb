@@ -19,8 +19,8 @@ module TimetableImport
     Line = Data.define(:at, :from, :to)
 
     # 1ページぶん。horizontal_lines と vertical_lines は、表の罫線とみなせる長さの線。
-    # short_lines は取り消し線を探すためのもので、数字1文字にかかる程度の短い横線も含む。
-    Page = Data.define(:chars, :horizontal_lines, :vertical_lines, :short_lines)
+    # short_lines は取り消し線を探すためのもので、数字1文字にかかる程度の短い横線も含む。height はページの高さ。
+    Page = Data.define(:chars, :horizontal_lines, :vertical_lines, :short_lines, :height)
 
     # ページ順に Page を返す。読めないPDFは Error にする。
     def self.read(pdf_path)

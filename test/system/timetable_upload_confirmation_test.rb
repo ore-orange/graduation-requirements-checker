@@ -6,7 +6,7 @@ require 'application_system_test_case'
 class TimetableUploadConfirmationTest < ApplicationSystemTestCase
   setup do
     # 左右に並ぶ広さにする。ほかのテストが窓を縮めたまま終わることがあるので、毎回決める
-    page.driver.browser.manage.window.resize_to(1400, 1400)
+    page.driver.browser.manage.window.resize_to(1400, 900)
     User.create!(email: 'timetable-checker@example.test', password: 'a-test-password', admin: true)
     visit new_session_path
     fill_in 'メールアドレス', with: 'timetable-checker@example.test'
@@ -56,7 +56,7 @@ class TimetableUploadConfirmationTest < ApplicationSystemTestCase
     assert_operator pdf_page_ratio, :>, 1.5
     click_on '幅に合わせる'
     assert_in_delta 1.0, pdf_page_ratio, 0.02
-    click_on '列に合わせる'
+    click_on '初期倍率に戻す'
     assert_operator pdf_page_ratio, :>, 1.5
   end
 
@@ -77,13 +77,182 @@ class TimetableUploadConfirmationTest < ApplicationSystemTestCase
     assert_operator room, :>=, 0
   end
 
+  test '開いたときは、最初の行の上に列の見出しが見えるだけの余白を残す' do
+    first_row = @upload.rows.first
+    image = rect('img[alt="PDF 1ページ目"]')
+    view = rect('[data-pdf-pane-target="scroll"]')
+
+    assert_operator image['top'] + (first_row.pdf_y * image['height']) - view['top'], :>=, 80
+    assert on_pdf?(0)
+  end
+
+  test 'せまい画面で上のメニューが折り返しても、PDFの操作が隠れない' do
+    page.driver.browser.manage.window.resize_to(800, 900)
+    # テスト環境では日本語フォントの有無で折り返しが変わるので、メニューの高さを直接決める(画面の更新では消えない形で)
+    page.execute_script(<<~JS)
+      const sheet = new CSSStyleSheet()
+      sheet.replaceSync("header.sticky { height: 110px }")
+      document.adoptedStyleSheets = [sheet]
+    JS
+    scroll_table_to(20)
+
+    assert_eventually('PDFの上端がメニューの下に隠れている') { rect('#pdf-pane')['top'] >= rect('header.sticky')['bottom'] - 1 }
+    assert_operator rect('#rows-form thead')['top'], :>=, rect('#pdf-pane')['bottom'] - 1
+
+    # 確認済みにすると画面が作り直されるが、合わせた高さは残る
+    all('input[aria-label$="確認済み"][data-row-id]')[24].check
+    assert_text "未確認 #{@upload.rows.size - 1}行"
+    sleep 0.3
+    assert_operator rect('#pdf-pane')['top'], :>=, rect('header.sticky')['bottom'] - 1
+  end
+
+  test 'PDFを送ったあとに確認済みにしても、PDFは動かない' do
+    scroll_pdf_to(150)
+    sleep 0.3
+    top = pdf_scroll_top
+    first('input[aria-label$="確認済み"][data-row-id]').check
+    assert_text "未確認 #{@upload.rows.size - 1}行"
+    sleep 0.3
+
+    assert_in_delta top, pdf_scroll_top, 1
+  end
+
+  test '表をスクロールすると、同じ行が見えるところまでPDFも動く' do
+    scroll_table_to(24)
+
+    assert_eventually('PDFに25行目が見えない') { on_pdf?(24) }
+    scroll_table_to(5)
+    assert_eventually('PDFに6行目が見えない') { on_pdf?(5) }
+  end
+
+  test 'PDFをスクロールすると、同じ行が見えるところまで表も動き、PDFは押し戻されない' do
+    scroll_pdf_to(1_000_000)
+    assert_eventually('表に最後の行が見えない') { on_table?(29) }
+
+    top = scroll_pdf_to(700)
+    assert_eventually('表が戻らない') { !on_table?(29) }
+    sleep 0.3 # 表が動いた知らせでPDFが動き返さないことを見るため、少し待つ
+    assert_in_delta top, pdf_scroll_top, 1
+  end
+
+  test '行の少ないページの境目でも、表に見えている行がPDFに出たままになる' do
+    # 1ページ目は上のほうに、2ページ目は下のほうにだけ行がある
+    @upload.rows.each_with_index do |row, index|
+      row.update!(pdf_page: (index / 15) + 1, pdf_y: (index < 15 ? 0.05 : 0.75) + (0.015 * (index % 15)))
+    end
+    visit admin_timetable_upload_path(@upload)
+    assert_selector '#pdf-pane img[style*="width"]'
+    scroll_table_to(0)
+
+    # スクリプトの制限時間は Capybara の待ち時間と同じなので、送り終わるまで待てるように延ばす
+    assert_empty using_wait_time(20) { scroll_positions_without_common_row }
+  end
+
+  test '倍率を変えても、表と同じ行がPDFに見えたままになる' do
+    scroll_table_to(24)
+    assert_eventually('PDFに25行目が見えない') { on_pdf?(24) }
+
+    table = page.evaluate_script('scrollY')
+    click_on '幅に合わせる'
+    assert_eventually('PDFに25行目が見えない') { on_pdf?(24) }
+    assert_in_delta table, page.evaluate_script('scrollY'), 1
+  end
+
+  test '「表と連動」を外すと、片方だけが動く。入れ直すと、PDFが表の行に合う' do
+    uncheck '表と連動'
+    before = pdf_scroll_top
+    scroll_table_to(24)
+    sleep 0.3
+    assert_in_delta before, pdf_scroll_top, 1
+
+    table = page.evaluate_script('scrollY')
+    scroll_pdf_to(10)
+    sleep 0.3
+    assert_in_delta table, page.evaluate_script('scrollY'), 1
+
+    check '表と連動'
+    assert_eventually('PDFに25行目が見えない') { on_pdf?(24) }
+  end
+
+  test '位置を持たない取り込みでは「表と連動」を出さない' do
+    @upload.rows.find_each { |row| row.update!(pdf_page: nil, pdf_y: nil) }
+    visit admin_timetable_upload_path(@upload)
+
+    assert_selector '#pdf-pane'
+    assert_no_field '表と連動'
+  end
+
   private
+
+  # index 番目の行を、窓の中ほどに出す
+  def scroll_table_to(index)
+    page.execute_script("document.querySelectorAll('tbody')[#{index}].scrollIntoView({ block: 'center' })")
+  end
+
+  def scroll_pdf_to(top)
+    page.execute_script("document.querySelector('[data-pdf-pane-target=\"scroll\"]').scrollTop = #{top}")
+    pdf_scroll_top
+  end
+
+  def pdf_scroll_top = page.evaluate_script("document.querySelector('[data-pdf-pane-target=\"scroll\"]').scrollTop")
+
+  # 表を上から下まで少しずつ送り、表とPDFの両方に見えている行が1つも無かったスクロール位置を返す
+  def scroll_positions_without_common_row
+    page.evaluate_async_script(<<~JS)
+      const done = arguments[0]
+      const rect = (element) => element.getBoundingClientRect()
+      const images = [...document.querySelectorAll('[data-pdf-pane-target="page"]')]
+      const view = document.querySelector('[data-pdf-pane-target="scroll"]')
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+      const common = () => [...document.querySelectorAll("tbody")].some((row) => {
+        const image = rect(images[row.dataset.pdfPage - 1])
+        const onPdf = image.top + row.dataset.pdfY * image.height
+        return rect(row).top >= rect(document.querySelector("#rows-form thead")).bottom && rect(row).bottom <= innerHeight - 64 &&
+          onPdf >= rect(view).top && onPdf <= rect(view).bottom
+      })
+      const run = async () => {
+        const missed = []
+        for (let top = scrollY; top < document.documentElement.scrollHeight - innerHeight; top += 8) {
+          window.scrollTo({ top, behavior: "instant" })
+          await frame()
+          await frame()
+          if (!common()) missed.push(top)
+        }
+        return missed
+      }
+      run().then(done)
+    JS
+  end
+
+  # index 番目の行が、PDFの欄の中に見えているか
+  def on_pdf?(index)
+    row = @upload.rows[index]
+    image = rect("img[alt=\"PDF #{row.pdf_page}ページ目\"]")
+    view = rect('[data-pdf-pane-target="scroll"]')
+    (image['top'] + (row.pdf_y * image['height'])).between?(view['top'], view['bottom'])
+  end
+
+  # index 番目の行が、表の見出しと下のバーの間に見えているか
+  def on_table?(index)
+    row = rect("#row-#{@upload.rows[index].id}")
+    row['top'] >= rect('#rows-form thead')['bottom'] - 1 && row['bottom'] <= rect('#action-bar')['top'] + 1
+  end
+
+  def assert_eventually(message)
+    20.times do
+      return assert(true) if yield
+
+      sleep 0.1
+    end
+    flunk message
+  end
 
   def create_upload
     upload = TimetableUpload.create!(semester: '前期', year: 2026, source_filename: 'sample.pdf')
     30.times do |index|
       upload.rows.create!(position: index, lecture_code: format('%09d', index + 1), course_number: "GA#{index + 10}",
-                          name: "見比べる科目#{index + 1}", credits: '2', grade_text: '1・2・3・4')
+                          name: "見比べる科目#{index + 1}", credits: '2', grade_text: '1・2・3・4',
+                          pdf_page: (index / 15) + 1, pdf_y: 0.15 + (0.055 * (index % 15)))
     end
     FileUtils.mkdir_p(upload.images_dir)
     [1, 2].each { |number| FileUtils.cp(Rails.public_path.join('icon.png'), upload.images_dir.join("p#{number}.png")) }

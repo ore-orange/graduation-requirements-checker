@@ -32,7 +32,8 @@
   <%# 左にPDF、右に登録する項目。PDFを隠したときと画像が無いときは、表が全幅になる。
       列の割りはペインの hidden だけで決める(更新で作り直されても、隠した状態のまま崩れない) %>
   <%= tag.div class: 'group space-y-4 lg:grid lg:gap-4 lg:space-y-0 lg:has-[#pdf-pane:not([hidden])]:grid-cols-[minmax(0,1fr)_minmax(36rem,1fr)]',
-              data: (with_pdf ? { controller: 'pdf-pane', pdf_pane_page_width_value: @upload.page_width } : {}) do %>
+              data: (with_pdf ? { controller: 'pdf-pane scroll-sync', pdf_pane_page_width_value: @upload.page_width,
+                                  action: 'pdf-pane:resized->scroll-sync#realign resize@window->scroll-sync#realign' } : {}) do %>
   <%= render 'pdf_pane', upload: @upload if with_pdf %>
   <div class="min-w-0">
   <%= form_with url: update_rows_admin_timetable_upload_path(@upload), method: :patch, id: 'rows-form',
@@ -44,8 +45,8 @@
       <colgroup>
         <col class="w-28"><col class="w-24"><col><col class="w-14"><col class="w-20"><col class="w-16">
       </colgroup>
-      <%# ナビ(4rem)のすぐ下に止める。せまい画面では、上に残るPDF(19rem)の下に止める %>
-      <thead class="sticky top-16 z-10 bg-slate-100 text-left text-slate-700 shadow-sm max-lg:group-has-[#pdf-pane:not([hidden])]:top-[23rem]">
+      <%# ナビのすぐ下に止める。せまい画面では、上に残るPDF(19rem)の下に止める。--nav-height は pdf-pane コントローラーが入れる %>
+      <thead data-scroll-sync-target="head" class="sticky top-16 z-10 bg-slate-100 text-left text-slate-700 shadow-sm max-lg:top-[var(--nav-height,4rem)] max-lg:group-has-[#pdf-pane:not([hidden])]:top-[calc(var(--nav-height,4rem)+19rem)]">
         <tr>
           <th class="px-1.5 py-2">講義コード</th>
           <th class="px-1.5 py-2">科目番号</th>
@@ -70,7 +71,7 @@
       <% @rows.each do |row| %>
         <% errors = @row_errors[row.id.to_s] %>
         <% key = "rows[#{row.id}]" %>
-        <tbody id="row-<%= row.id %>" data-row-id="<%= row.id %>" <%= 'data-error-row' if errors %> class="border-b border-slate-200 <%= errors ? 'bg-red-50' : (row.confirmed ? 'bg-emerald-50' : ((row.review_reason.present? || row.added_by_hand) ? 'bg-amber-50' : '')) %>">
+        <tbody id="row-<%= row.id %>" data-row-id="<%= row.id %>" <%= tag.attributes(data: { scroll_sync_target: 'row', pdf_page: row.pdf_page, pdf_y: row.pdf_y }) if row.pdf_page %> <%= 'data-error-row' if errors %> class="border-b border-slate-200 <%= errors ? 'bg-red-50' : (row.confirmed ? 'bg-emerald-50' : ((row.review_reason.present? || row.added_by_hand) ? 'bg-amber-50' : '')) %>">
           <tr class="align-top">
             <td class="p-1.5"><%= text_field_tag "#{key}[lecture_code]", row.lecture_code, class: field_class, 'aria-label': "#{row.name} 講義コード", data: { lecture_code: true } %></td>
             <td class="p-1.5"><%= text_field_tag "#{key}[course_number]", row.course_number, class: field_class, 'aria-label': "#{row.name} 科目番号" %></td>
