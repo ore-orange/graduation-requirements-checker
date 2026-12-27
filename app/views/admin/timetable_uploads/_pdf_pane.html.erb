@@ -1,8 +1,7 @@
-<%# 取り込んだPDFを見比べるためのペイン。広い画面では左の列、せまい画面では表の上に置き、表を送っても画面に残す。中は自分でスクロールして見る。 %>
+<%# 取り込んだPDFを見比べるためのペイン。大きい画面では左の列、せまい画面では表の上に置き、表を送っても画面に残す。中は自分でスクロールして見る。 %>
 <% button_class = 'shrink-0 rounded border border-slate-400 bg-white px-2 py-0.5 font-semibold hover:bg-slate-50' %>
-<%# 高さは、上のナビ(4rem)と下の固定バー(4rem)を除いた残り。すき間を1remあける %>
 <section id="pdf-pane" aria-label="取り込んだPDF" data-turbo-permanent data-pdf-pane-target="pane" data-scroll-sync-target="pane"
-         class="sticky top-16 z-20 max-lg:top-[var(--nav-height,4rem)] flex h-[19rem] flex-col overflow-hidden rounded-lg border border-slate-300 bg-slate-200 lg:h-[calc(100dvh-9rem)] lg:self-start">
+         class="flex h-[19rem] flex-col overflow-hidden rounded-lg border border-slate-300 bg-slate-200 max-lg:sticky max-lg:top-[var(--nav-height,4rem)] max-lg:z-20 lg:h-auto lg:min-h-0">
   <div class="space-y-1 px-2 py-1.5 text-xs text-slate-700">
     <div class="flex flex-wrap items-center gap-1.5">
       <span class="font-bold text-slate-900">PDF</span>
@@ -18,17 +17,17 @@
       <button type="button" class="<%= button_class %>" data-action="pdf-pane#fitWidth">幅に合わせる</button>
       <button type="button" class="<%= button_class %> ml-auto" data-action="pdf-pane#hide">PDFを隠す</button>
     </div>
-    <%# 共通教育は30ページほどあるので、折り返さずに横へ送る %>
-    <div class="flex items-center gap-3">
-      <div class="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
-        <span class="shrink-0">ページ</span>
-        <% (1..upload.page_count).each do |page| %>
-          <button type="button" class="<%= button_class %>" data-page="<%= page %>" data-action="pdf-pane#jump"><%= page %></button>
-        <% end %>
-      </div>
+    <div class="flex items-center gap-1.5">
+      <label for="pdf-page-number">ページ</label>
+      <button type="button" class="<%= button_class %> disabled:opacity-40" data-pdf-pane-target="previous" data-action="pdf-pane#previousPage" title="前のページ" aria-label="前のページ" disabled>‹</button>
+      <input type="number" min="1" max="<%= upload.page_count %>" value="1" autocomplete="off" id="pdf-page-number"
+             class="w-12 appearance-none rounded border border-slate-400 bg-white px-1 py-0.5 text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+             data-pdf-pane-target="pageNumber" data-action="change->pdf-pane#typePage">
+      <span>/ <%= upload.page_count %></span>
+      <button type="button" class="<%= button_class %> disabled:opacity-40" data-pdf-pane-target="next" data-action="pdf-pane#nextPage" title="次のページ" aria-label="次のページ">›</button>
       <%# 位置を持つ行が無い取り込み(位置を記録する前のもの)では連動できないので、出さない %>
       <% if upload.rows.any?(&:pdf_page) %>
-        <label class="flex shrink-0 cursor-pointer items-center gap-1 font-semibold">
+        <label class="ml-auto flex shrink-0 cursor-pointer items-center gap-1 font-semibold">
           <input type="checkbox" checked autocomplete="off" class="size-3.5" data-scroll-sync-target="toggle" data-action="scroll-sync#switch">
           表と連動
         </label>
@@ -37,10 +36,10 @@
   </div>
   <%# 端まで送ったとき、続けてページ全体が動かないようにする(連動していると、PDFが表に合わせて戻ってしまう) %>
   <div class="min-h-0 flex-1 overflow-auto overscroll-contain border-t border-slate-300 bg-slate-500"
-       data-pdf-pane-target="scroll" data-scroll-sync-target="scroll" data-action="scroll->scroll-sync#onPdfScroll">
+       data-pdf-pane-target="scroll" data-scroll-sync-target="scroll" data-action="scroll->scroll-sync#onPdfScroll scroll->pdf-pane#updatePage">
     <% upload.page_count.times do |index| %>
       <%= image_tag page_image_admin_timetable_upload_path(upload, index + 1), alt: "PDF #{index + 1}ページ目",
-                    class: 'block max-w-none', style: 'margin:0 auto 10px', data: { pdf_pane_target: 'page', scroll_sync_target: 'page', action: 'load->scroll-sync#realign' } %>
+                    class: 'block max-w-none', style: 'margin:0 auto 10px', data: { pdf_pane_target: 'page', scroll_sync_target: 'page', action: 'load->scroll-sync#realign load->pdf-pane#updatePage' } %>
     <% end %>
   </div>
 </section>

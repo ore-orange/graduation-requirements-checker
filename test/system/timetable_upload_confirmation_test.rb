@@ -32,6 +32,56 @@ class TimetableUploadConfirmationTest < ApplicationSystemTestCase
     assert_operator rect('#rows-form thead')['top'], :>=, rect('header.sticky')['bottom'] - 1
   end
 
+  test '大きい画面では、画面全体はスクロールせず、PDFと表がそれぞれの欄の中だけで動く' do
+    [[1400, 900], [1040, 768]].each do |width, height|
+      page.driver.browser.manage.window.resize_to(width, height)
+      visit admin_timetable_upload_path(@upload)
+      assert_selector '#pdf-pane img[style*="width"]'
+
+      assert_equal 0, page_overflow, "#{width}x#{height}"
+      # 最後の行まで送っても、画面全体は動かない
+      scroll_table_to(29)
+      assert on_table?(29)
+      assert_equal 0, page.evaluate_script('scrollY')
+      assert_operator rect('#pdf-pane')['bottom'], :<=, rect('#action-bar')['top']
+    end
+  end
+
+  test '今のページ番号が出て、ボタンと数の入力でページを移れる' do
+    assert_field 'ページ', with: '1'
+    assert_button '前のページ', disabled: true
+
+    click_on '次のページ'
+    assert_field 'ページ', with: '2'
+    assert_in_delta rect('[data-pdf-pane-target="scroll"]')['top'], rect('img[alt="PDF 2ページ目"]')['top'], 2
+    assert_button '次のページ', disabled: true
+
+    fill_in 'ページ', with: "1\n"
+    assert_button '前のページ', disabled: true
+    assert_equal 0, pdf_scroll_top
+
+    # 範囲の外の数は、いちばん近いページにする
+    fill_in 'ページ', with: "99\n"
+    assert_field 'ページ', with: '2'
+  end
+
+  test 'ページを移ると、行の詰まったページでも、そのページの最初の行が表に出る' do
+    @upload.rows.each_with_index { |row, index| row.update!(pdf_y: 0.15 + (0.008 * (index % 15))) }
+    visit admin_timetable_upload_path(@upload)
+    assert_selector '#pdf-pane img[style*="width"]'
+
+    click_on '次のページ'
+    assert_eventually('表に16行目が見えない') { on_table?(15) }
+    assert_field 'ページ', with: '2'
+  end
+
+  test 'スクロールすると、今のページ番号が変わる' do
+    scroll_table_to(29)
+    assert_field 'ページ', with: '2'
+    scroll_table_to(0)
+    assert_field 'ページ', with: '1'
+  end
+
   test 'PDFを隠すと表が全幅に広がり、確認済みにして画面が更新されても隠れたままになる' do
     narrow = rect('#rows-form')['width']
     click_on 'PDFを隠す'
@@ -152,10 +202,10 @@ class TimetableUploadConfirmationTest < ApplicationSystemTestCase
     scroll_table_to(24)
     assert_eventually('PDFに25行目が見えない') { on_pdf?(24) }
 
-    table = page.evaluate_script('scrollY')
+    table = table_scroll_top
     click_on '幅に合わせる'
     assert_eventually('PDFに25行目が見えない') { on_pdf?(24) }
-    assert_in_delta table, page.evaluate_script('scrollY'), 1
+    assert_in_delta table, table_scroll_top, 1
   end
 
   test '「表と連動」を外すと、片方だけが動く。入れ直すと、PDFが表の行に合う' do
@@ -165,10 +215,10 @@ class TimetableUploadConfirmationTest < ApplicationSystemTestCase
     sleep 0.3
     assert_in_delta before, pdf_scroll_top, 1
 
-    table = page.evaluate_script('scrollY')
+    table = table_scroll_top
     scroll_pdf_to(10)
     sleep 0.3
-    assert_in_delta table, page.evaluate_script('scrollY'), 1
+    assert_in_delta table, table_scroll_top, 1
 
     check '表と連動'
     assert_eventually('PDFに25行目が見えない') { on_pdf?(24) }
@@ -189,6 +239,14 @@ class TimetableUploadConfirmationTest < ApplicationSystemTestCase
     page.execute_script("document.querySelectorAll('tbody')[#{index}].scrollIntoView({ block: 'center' })")
   end
 
+  # 大きい画面では、表は欄の中でスクロールする
+  def table_scroll_top = page.evaluate_script("document.querySelector('#table-pane').scrollTop")
+
+  # 画面全体が、窓からどれだけはみ出しているか
+  def page_overflow
+    page.evaluate_script('document.documentElement.scrollHeight - document.documentElement.clientHeight')
+  end
+
   def scroll_pdf_to(top)
     page.execute_script("document.querySelector('[data-pdf-pane-target=\"scroll\"]').scrollTop = #{top}")
     pdf_scroll_top
@@ -207,13 +265,14 @@ class TimetableUploadConfirmationTest < ApplicationSystemTestCase
       const common = () => [...document.querySelectorAll("tbody")].some((row) => {
         const image = rect(images[row.dataset.pdfPage - 1])
         const onPdf = image.top + row.dataset.pdfY * image.height
-        return rect(row).top >= rect(document.querySelector("#rows-form thead")).bottom && rect(row).bottom <= innerHeight - 64 &&
+        return rect(row).top >= rect(document.querySelector("#rows-form thead")).bottom && rect(row).bottom <= rect(document.querySelector("#table-pane")).bottom &&
           onPdf >= rect(view).top && onPdf <= rect(view).bottom
       })
       const run = async () => {
         const missed = []
-        for (let top = scrollY; top < document.documentElement.scrollHeight - innerHeight; top += 8) {
-          window.scrollTo({ top, behavior: "instant" })
+        const table = document.querySelector("#table-pane")
+        for (let top = 0; top < table.scrollHeight - table.clientHeight; top += 8) {
+          table.scrollTop = top
           await frame()
           await frame()
           if (!common()) missed.push(top)

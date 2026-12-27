@@ -5,37 +5,40 @@
   <meta name="turbo-refresh-scroll" content="preserve">
 <% end %>
 <% content_for :wide, true %>
+<% content_for :full_bleed, true %>
 <% savable = @preview&.ok? %>
 <% save_reason = savable ? nil : (@preview.nil? ? "あと#{@upload.unconfirmed_count}行を確認済みにすると保存できます" : '直す点があります。下の「保存の内容」を確認してください') %>
 <% with_pdf = @upload.page_count.positive? %>
 <% field_class = 'w-full rounded border border-slate-300 bg-white px-1.5 py-1' %>
-<div data-controller="add-row">
-<%# 広い画面では、下の余白をペインの下端(下から5rem)に合わせる。余らせると、最後まで送ったときにPDFが上へ押し出される %>
-<div class="space-y-6 pb-32 lg:pb-4">
-  <header>
-    <%= link_to '← 講義データ登録', admin_course_registrations_path, class: 'text-sm font-semibold text-slate-700 underline underline-offset-4' %>
-    <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h2 class="text-base font-bold text-slate-900">取り込みの確認</h2>
-        <p class="mt-0.5 text-sm text-slate-600"><%= @upload.classification_label %></p>
-        <p class="mt-1 text-sm text-slate-600"><%= @upload.source_filename %> / <%= @upload.rows.size %>行</p>
-      </div>
-      <%= button_to '取り込みを破棄する', [:admin, @upload], method: :delete, class: 'text-sm font-semibold text-red-800 underline underline-offset-4',
-                    form: { data: { turbo_confirm: 'この取り込みを破棄します。よろしいですか?' } } %>
+<%# 幅1024px以上では、画面全体を窓の高さに収め、PDFと表をそれぞれの欄の中だけでスクロールさせる。
+    窓がとても低いときだけは、欄がつぶれないように36remを下回らせず、画面全体を送る %>
+<div data-controller="add-row" class="lg:flex lg:h-dvh lg:min-h-[36rem] lg:flex-col">
+<%= render 'shared/nav' %>
+<main class="mx-auto w-full <%= content_width_class %> space-y-6 px-4 pt-6 pb-32 sm:px-6 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:gap-3 lg:space-y-0 lg:px-8 lg:py-3">
+  <header class="lg:shrink-0">
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+      <%= link_to '← 講義データ登録', admin_course_registrations_path, class: 'text-sm font-semibold text-slate-700 underline underline-offset-4' %>
+      <h2 class="text-base font-bold text-slate-900">取り込みの確認</h2>
+      <p class="text-sm text-slate-600"><%= @upload.classification_label %></p>
+      <p class="text-sm text-slate-600"><%= @upload.source_filename %> / <%= @upload.rows.size %>行</p>
+      <%= button_to '取り込みを破棄する', [:admin, @upload], method: :delete, class: 'cursor-pointer text-sm font-semibold text-red-800 underline underline-offset-4',
+                    form: { class: 'ml-auto', data: { turbo_confirm: 'この取り込みを破棄します。よろしいですか?' } } %>
     </div>
-    <p class="mt-3 text-sm font-bold text-red-700">必ず、PDFと見比べて内容を確認してください。違う値は直してから、右端の「確認済み」にチェックします（チェックした時点で保存されます）。</p>
-    <p class="mt-1 text-sm text-slate-600">保存するまで、講義のデータは変わりません。</p>
+    <p class="mt-1.5 text-sm text-slate-600">
+      <strong class="text-red-700">必ず、PDFと見比べて内容を確認してください。違う値は直してから、右端の「確認済み」にチェックします（チェックした時点で保存されます）。</strong>
+      講義のデータは、下の「保存する」を押すまで変わりません。
+    </p>
   </header>
 
   <%= render 'shared/toast' %>
 
   <%# 左にPDF、右に登録する項目。PDFを隠したときと画像が無いときは、表が全幅になる。
       列の割りはペインの hidden だけで決める(更新で作り直されても、隠した状態のまま崩れない) %>
-  <%= tag.div class: 'group space-y-4 lg:grid lg:gap-4 lg:space-y-0 lg:has-[#pdf-pane:not([hidden])]:grid-cols-[minmax(0,1fr)_minmax(36rem,1fr)]',
+  <%= tag.div class: 'group space-y-4 lg:grid lg:min-h-0 lg:flex-1 lg:grid-rows-1 lg:gap-4 lg:space-y-0 lg:has-[#pdf-pane:not([hidden])]:grid-cols-[minmax(0,1fr)_minmax(36rem,1fr)]',
               data: (with_pdf ? { controller: 'pdf-pane scroll-sync', pdf_pane_page_width_value: @upload.page_width,
-                                  action: 'pdf-pane:resized->scroll-sync#realign resize@window->scroll-sync#realign' } : {}) do %>
+                                  action: 'pdf-pane:resized->scroll-sync#realign pdf-pane:went->scroll-sync#onPage resize@window->scroll-sync#realign' } : {}) do %>
   <%= render 'pdf_pane', upload: @upload if with_pdf %>
-  <div class="min-w-0">
+  <div id="table-pane" data-scroll-sync-target="table" class="min-w-0 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain">
   <%= form_with url: update_rows_admin_timetable_upload_path(@upload), method: :patch, id: 'rows-form',
                 data: { controller: 'checks scroll-to-error',
                         action: 'focusin->add-row#select click->add-row#select' } do %>
@@ -45,8 +48,8 @@
       <colgroup>
         <col class="w-28"><col class="w-24"><col><col class="w-14"><col class="w-20"><col class="w-16">
       </colgroup>
-      <%# ナビのすぐ下に止める。せまい画面では、上に残るPDF(19rem)の下に止める。--nav-height は pdf-pane コントローラーが入れる %>
-      <thead data-scroll-sync-target="head" class="sticky top-16 z-10 bg-slate-100 text-left text-slate-700 shadow-sm max-lg:top-[var(--nav-height,4rem)] max-lg:group-has-[#pdf-pane:not([hidden])]:top-[calc(var(--nav-height,4rem)+19rem)]">
+      <%# 大きい画面では、欄の上端に止める。せまい画面では、ナビと、上に残るPDF(19rem)の下に止める。--nav-height は pdf-pane コントローラーが入れる %>
+      <thead data-scroll-sync-target="head" class="sticky z-10 bg-slate-100 text-left text-slate-700 shadow-sm lg:top-0 max-lg:top-[var(--nav-height,4rem)] max-lg:group-has-[#pdf-pane:not([hidden])]:top-[calc(var(--nav-height,4rem)+19rem)]">
         <tr>
           <th class="px-1.5 py-2">講義コード</th>
           <th class="px-1.5 py-2">科目番号</th>
@@ -124,11 +127,11 @@
   </section>
   </div>
   <% end %>
-</div>
+</main>
 
 <%# 保存は別のformにして、下に固定したバーのボタンから form 属性で結び付ける %>
 <%= form_with url: commit_admin_timetable_upload_path(@upload), id: 'commit-form' do %><% end %>
-<div id="action-bar" class="fixed inset-x-0 bottom-0 z-40 border-t border-slate-300 bg-white/95 shadow-[0_-2px_8px_rgba(0,0,0,0.08)] backdrop-blur">
+<div id="action-bar" class="fixed inset-x-0 bottom-0 z-40 border-t lg:static lg:shrink-0 border-slate-300 bg-white/95 shadow-[0_-2px_8px_rgba(0,0,0,0.08)] backdrop-blur">
   <div class="mx-auto flex w-full <%= content_width_class %> flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
     <p class="text-sm text-slate-800">
       <span class="font-semibold">未確認 <%= @upload.unconfirmed_count %>行</span>

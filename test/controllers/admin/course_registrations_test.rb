@@ -132,7 +132,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     assert_select "img[src='#{page_image_admin_timetable_upload_path(upload, 1)}']"
     assert_select "img[src='#{page_image_admin_timetable_upload_path(upload, 2)}']"
     assert_select 'button', text: '幅に合わせる'
-    assert_select 'button[data-page="2"]', text: '2'
+    assert_select 'input#pdf-page-number[min="1"][max="2"]'
     # 更新のたびにペインが作り直されると、倍率や高さ、隠した状態が戻ってしまう
     assert_select '#pdf-pane[data-turbo-permanent]'
     assert_select '#pdf-pane-hidden[data-turbo-permanent]'

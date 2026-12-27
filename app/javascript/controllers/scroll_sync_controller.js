@@ -6,23 +6,26 @@ const LINE_AT_START = 0.2
 const LINE_AT_END = 0.9
 // 表の先頭にいる間、PDFの最初の行の上に残す余白(px)。配当表の列の見出しが見えるようにする。表を送るにつれて無くす。
 const HEADING_ROOM = 130
+const HEADING_FADE = 200 // 余白を無くし終わるまでに、表を送る量(px)
 
-// 取り込みの確認画面で、PDF(ペインの中をスクロール)と表(ページ全体をスクロール)を連動させる。
+// 取り込みの確認画面で、PDFと表のスクロールを連動させる。
+// 表は、大きい画面では欄(table)の中で、せまい画面では画面全体で動く。どちらで動くかは scroller() が見分ける。
 // 行の data-pdf-page と data-pdf-y(ページの高さに対する割合)を手がかりに、同じ行を同じ高さにそろえる。行の間は前後の行から割り出す。
 // 位置の無い行(手で追加した行)は手がかりに使わないだけで、前後の行に合わせて動く。
 export default class extends Controller {
-  static targets = ["pane", "scroll", "page", "head", "row", "toggle"]
+  static targets = ["pane", "scroll", "page", "table", "head", "row", "toggle"]
 
   connect() {
     this.onTableScroll = this.onTableScroll.bind(this)
     this.onMorph = this.onMorph.bind(this)
-    window.addEventListener("scroll", this.onTableScroll, { passive: true })
+    // 欄の中のスクロールは上に伝わらないので、capture で受け取る
+    window.addEventListener("scroll", this.onTableScroll, { passive: true, capture: true })
     document.addEventListener("turbo:morph", this.onMorph)
     this.align()
   }
 
   disconnect() {
-    window.removeEventListener("scroll", this.onTableScroll)
+    window.removeEventListener("scroll", this.onTableScroll, { capture: true })
     document.removeEventListener("turbo:morph", this.onMorph)
   }
 
@@ -33,9 +36,8 @@ export default class extends Controller {
 
   // 自分が動かしたぶんの知らせ(seen と同じ位置)では動かさない。両側が互いを動かし続けるのを防ぐ。
   onTableScroll() {
-    if (Math.abs(window.scrollY - this.seenTable) < 1) return
+    if (Math.abs(this.scroller().scrollTop - this.seenTable) < 1) return
 
-    this.seenTable = window.scrollY
     this.align()
   }
 
@@ -45,6 +47,17 @@ export default class extends Controller {
 
     this.seenPdf = top
     if (this.working()) this.moveTable()
+  }
+
+  // PDFでページを指定して移ったときは、そのページの最初の行でそろえる
+  onPage({ detail: { page } }) {
+    this.seenPdf = this.scrollTarget.scrollTop
+    if (!this.working()) return
+
+    const { pdfTop, pdfHeight } = this.view()
+    const first = this.anchors().find((anchor) => anchor.page === page)
+    const line = first && (first.pdf - this.seenPdf - pdfTop) / pdfHeight
+    this.moveTable(line >= 0 && line <= 1 ? line : undefined)
   }
 
   // 確認済みにしたあとなど、更新で行の高さが変わることがある。PDFを自分で送ったあとなら、見ているところを動かさない。
@@ -61,12 +74,13 @@ export default class extends Controller {
 
   // 表に合わせてPDFを動かす。line はそろえる高さで、省くと表の進み具合から決める。
   align(line) {
-    this.seenTable = window.scrollY
+    const scroller = this.scroller()
+    this.seenTable = scroller.scrollTop
     if (!this.working()) return
 
     const view = this.view()
-    const top = Math.max(window.scrollY, view.stickAt)
-    const end = document.documentElement.scrollHeight - window.innerHeight
+    const top = Math.max(scroller.scrollTop, view.stickAt)
+    const end = scroller.scrollHeight - scroller.clientHeight
     this.line = line ?? this.lineAt((top - view.stickAt) / (end - view.stickAt))
     this.offRows = false
     this.pdfLeads = false
@@ -76,28 +90,29 @@ export default class extends Controller {
     // ページの境目は、表では隣の行でも、PDFでは余白が長いことがある。間を割り出すと余白だけが映るので、近いほうの行に合わせる。
     const onPdf = before.page === next.page ? this.between(before, next, at, "table", "pdf")
       : this.beside(at - before.table < next.table - at ? before : next, at, "table", "pdf")
-    const room = view.stickAt > 0 ? HEADING_ROOM * Math.max(0, 1 - window.scrollY / view.stickAt) : 0
+    const room = HEADING_ROOM * Math.max(0, 1 - scroller.scrollTop / HEADING_FADE)
     this.scrollTarget.scrollTop = onPdf - view.pdfTop - this.line * view.pdfHeight - room
     this.seenPdf = this.scrollTarget.scrollTop
   }
 
-  // PDFに合わせて表を動かす
-  moveTable() {
+  // PDFに合わせて表を動かす。line は align と同じ
+  moveTable(line) {
     this.pdfLeads = true
     const view = this.view()
     const { scrollTop, scrollHeight, clientHeight } = this.scrollTarget
-    this.line = this.lineAt(scrollTop / (scrollHeight - clientHeight))
+    this.line = line ?? this.lineAt(scrollTop / (scrollHeight - clientHeight))
 
     const at = scrollTop + view.pdfTop + this.line * view.pdfHeight
     const [before, next] = this.around(at, "pdf")
     this.offRows = before === next || before.page !== next.page
 
     const top = this.between(before, next, at, "pdf", "table") - view.tableTop - this.line * view.tableHeight
-    // PDFが上に貼り付く前の範囲では、ページ全体を送っても行の高さは変わらないので、そこまでは戻さない
-    if (top > view.stickAt || window.scrollY > view.stickAt) {
-      window.scrollTo({ top: Math.max(top, view.stickAt), behavior: "instant" })
+    const scroller = this.scroller()
+    // せまい画面でPDFが上に貼り付く前の範囲では、画面全体を送っても行の高さは変わらないので、そこまでは戻さない
+    if (top > view.stickAt || scroller.scrollTop > view.stickAt) {
+      scroller.scrollTo({ top: Math.max(top, view.stickAt), behavior: "instant" })
     }
-    this.seenTable = window.scrollY
+    this.seenTable = scroller.scrollTop
   }
 
   working() {
@@ -109,18 +124,29 @@ export default class extends Controller {
     return LINE_AT_START + (LINE_AT_END - LINE_AT_START) * within
   }
 
-  // それぞれの欄の見えている範囲。PDFと表の見出しが上に貼り付いたあとの位置で測る。
+  // 表を動かすときにスクロールするもの
+  scroller() {
+    return this.scrollsInside() ? this.tableTarget : document.scrollingElement
+  }
+
+  scrollsInside() {
+    return getComputedStyle(this.tableTarget).overflowY === "auto"
+  }
+
+  // それぞれの欄の見えている範囲。せまい画面では、PDFと表の見出しが上に貼り付いたあとの位置で測る。
   // tableTop は窓の上から、pdfTop はPDFの欄の上からの距離。stickAt は貼り付き始めるスクロール位置。
   view() {
-    const paneTop = parseFloat(getComputedStyle(this.paneTarget).top)
     const pane = this.paneTarget.getBoundingClientRect()
     const scroll = this.scrollTarget.getBoundingClientRect()
-    const stickAt = Math.max(0, this.element.getBoundingClientRect().top + window.scrollY - paneTop)
+    const inside = this.scrollsInside()
+    const paneTop = inside ? pane.top : parseFloat(getComputedStyle(this.paneTarget).top)
+    const stickAt = inside ? 0 : Math.max(0, this.element.getBoundingClientRect().top + window.scrollY - paneTop)
 
+    const area = this.tableTarget.getBoundingClientRect()
+    const tableTop = this.headTarget.offsetHeight + (inside ? area.top : parseFloat(getComputedStyle(this.headTarget).top))
+    const tableBottom = inside ? area.bottom : document.getElementById("action-bar").getBoundingClientRect().top
     const pdf = { top: paneTop + scroll.top - pane.top, height: this.scrollTarget.clientHeight }
-    const head = this.headTarget
-    const tableTop = parseFloat(getComputedStyle(head).top) + head.offsetHeight
-    const table = { top: tableTop, height: document.getElementById("action-bar").getBoundingClientRect().top - tableTop }
+    const table = { top: tableTop, height: tableBottom - tableTop }
 
     // 左右に並んでいれば、重なっている範囲を使って、同じ行が画面の同じ高さに来るようにする。上下に並んでいれば、それぞれの範囲を使う。
     const top = Math.max(pdf.top, table.top)
@@ -130,9 +156,10 @@ export default class extends Controller {
     return { stickAt, tableTop: top, tableHeight: height, pdfTop: top - pdf.top, pdfHeight: height }
   }
 
-  // 行ごとの、表の中での位置(ページ全体の上から)と、PDFの中での位置(PDFの先頭から)
+  // 行ごとの、表の中での位置(窓の上からの距離に、送った量を足したもの)と、PDFの中での位置(PDFの先頭から)
   anchors() {
     const pdfOrigin = this.scrollTarget.getBoundingClientRect().top + this.scrollTarget.clientTop - this.scrollTarget.scrollTop
+    const tableScroll = this.scroller().scrollTop
     return this.rowTargets.flatMap((row) => {
       const page = Number(row.dataset.pdfPage)
       const pageImage = this.pageTargets[page - 1]
@@ -142,7 +169,7 @@ export default class extends Controller {
       const image = pageImage.getBoundingClientRect()
       return {
         page,
-        table: line.top + line.height / 2 + window.scrollY,
+        table: line.top + line.height / 2 + tableScroll,
         pdf: image.top - pdfOrigin + Number(row.dataset.pdfY) * image.height
       }
     })
