@@ -28,7 +28,7 @@ class CourseSearch
     scope = narrow_by_text(scope)
     # PostgreSQLは降順だとNULLを先頭に置く。年度の無い講義(便覧由来のもの)が
     # 新しい年度より前に並ばないよう、最後に送る。
-    scope.order(Arel.sql('courses.year DESC NULLS LAST')).order(:semester, :weekday, :periods, :id)
+    scope.order(Arel.sql('courses.year DESC NULLS LAST')).order(:semester, :course_number, :lecture_code, :id)
   end
 
   private

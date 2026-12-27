@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_22_020000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_27_000000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -25,9 +25,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_020000) do
     t.string "lecture_code"
     t.string "requirement_type"
     t.integer "grade_years", default: [], null: false, array: true
-    t.string "weekday"
-    t.string "periods"
-    t.string "term_type"
     t.bigint "department_id"
     t.index ["course_number"], name: "index_courses_on_course_number"
     t.index ["department_id"], name: "index_courses_on_department_id"
@@ -166,9 +163,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_020000) do
     t.string "credits"
     t.string "requirement_type"
     t.string "grade_text"
-    t.string "weekday"
-    t.string "period_text"
-    t.string "term_type"
     t.text "note"
     t.string "review_reason"
     t.boolean "confirmed", default: false, null: false

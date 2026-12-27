@@ -6,12 +6,6 @@ module TimetableImport
   # 読み取りに自信のない値には「要確認」に理由を入れる。人が直して空にするまでDBには保存されない。
   class TimetableRows
     REQUIREMENTS = { '必' => '必修', '選' => '選択' }.freeze
-    TERM_TYPES = %w[半年 1Q 2Q 3Q 4Q 通年 集中].freeze
-    # 「第1Q」「１クォーター」「第1ｸｫｰﾀｰ」「第２クォータ」など、n番目のクォーターの書き方(文字の形をそろえたあとで比べる)
-    QUARTER = /\A第?(\d)(?:Q|クォーター?)\z/
-    # TERM_TYPES に無い書き方のうち、意味が1つに決まるもの。学期(前期・後期)は開講区分とは別に持つので、
-    # 「前期」は前期の半年間ずっと、「半年集中」はその学期の集中講義という意味になる。
-    TERM_ALIASES = { '前期' => '半年', '半年集中' => '集中' }.freeze
 
     # PDFを読んで行を返す。読めないPDFは PdfLayout::Error になる。
     def self.read(pdf_path, semester:)
@@ -46,9 +40,6 @@ module TimetableImport
         '単位' => Values.half_width(values['単位']),
         '必修選択' => requirement(values.fetch('必修選択', '')),
         '受講年次' => Values.digit_list(values['受講年次']),
-        '曜日' => values.fetch('曜日', ''),
-        '時限' => Values.digit_list(values['時限']),
-        '開講区分' => term_type(values.fetch('開講区分', '')),
         '備考' => values.fetch('備考', '')
       }
       row.merge('要確認' => review_reasons(row, cells.erased).join('、'))
@@ -56,15 +47,9 @@ module TimetableImport
 
     def requirement(text) = REQUIREMENTS.fetch(text, text)
 
-    # 文字の形(全角の数字、半角カナの「ｸｫｰﾀｰ」など)をそろえてから比べる。
-    def term_type(text)
-      quarter = text.unicode_normalize(:nfkc).match(QUARTER)
-      quarter ? "#{quarter[1]}Q" : TERM_ALIASES.fetch(text, text)
-    end
-
     # 値が線で消されて、代わりの値が書かれていない項目も、人に決めてもらう。
     def review_reasons(row, erased)
-      value_reasons(row) + schedule_reasons(row) + erased.map { |name| "#{name}が線で消されている" }
+      value_reasons(row) + erased.map { |name| "#{name}が線で消されている" }
     end
 
     def value_reasons(row)
@@ -72,7 +57,6 @@ module TimetableImport
       reasons << '単位が整数でない' unless row['単位'].match?(/\A\d+\z/)
       reasons << '必修選択が不明' unless requirement_known?(row['必修選択'])
       reasons << '受講年次が不明' unless grade_known?(row['受講年次'])
-      reasons << '開講区分が不明' unless TERM_TYPES.include?(row['開講区分'])
       reasons
     end
 
@@ -96,16 +80,6 @@ module TimetableImport
     # 必修選択は空でもよい。共通教育は学科によって必修・選択が変わるので、ほとんどの行が空で書かれている。
     # 罫線のマスごとに読むので、空なのはマスが空のとき。空のまま保存する(Course も空を許す)。
     def requirement_known?(text) = text.empty? || Values::REQUIREMENT_TYPES.include?(text)
-
-    # 集中講義は曜日・時限が無くてよい。週2回の「月/木」や「3/4－前半」は、配当表の書き方のまま受け付ける。
-    def schedule_reasons(row)
-      return [] if row['開講区分'] == '集中'
-
-      reasons = []
-      reasons << '曜日が不明' unless row['曜日'].match?(Values::WEEKDAY_TEXT)
-      reasons << '時限が不明' unless row['時限'].match?(Values::PERIOD_TEXT)
-      reasons
-    end
   end
 end
 

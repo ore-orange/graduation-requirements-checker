@@ -60,7 +60,7 @@ module TimetableImport
     # 1行ぶんの検証と型変換
     class RowAttributes
       attr_reader :errors, :semester, :lecture_code, :course_number, :name, :credits, :requirement_type,
-                  :grade_years, :weekday, :periods, :term_type
+                  :grade_years
 
       def initialize(row)
         @errors = []
@@ -71,16 +71,12 @@ module TimetableImport
         @credits = parse_credits(row['単位'])
         @requirement_type = row['必修選択'].presence
         @grade_years = parse_digits(row['受講年次'], '受講年次')
-        @weekday = row['曜日'].presence
-        @periods = row['時限'].presence&.tr(',', '・')
-        @term_type = row['開講区分'].presence
         validate(row['要確認'])
       end
 
       def course_attributes
         { course_number: course_number, name: name, credits: credits, semester: semester,
-          lecture_code: lecture_code, requirement_type: requirement_type, grade_years: grade_years,
-          weekday: weekday, periods: periods, term_type: term_type }
+          lecture_code: lecture_code, requirement_type: requirement_type, grade_years: grade_years }
       end
 
       private
@@ -92,17 +88,6 @@ module TimetableImport
         errors << '科目名が空です。' if name.blank?
         errors << '単位は0以上1000未満の整数にしてください。' unless credits
         validate_choice('必修選択', requirement_type, Values::REQUIREMENT_TYPES)
-        validate_schedule
-      end
-
-      # 曜日と時限は、配当表の書き方のまま文字で保存する。
-      def validate_schedule
-        unless weekday.nil? || weekday.match?(Values::WEEKDAY_TEXT)
-          errors << "曜日は「月」「月/木」「#{Values::UNDECIDED}」のように書いてください(空欄可)。"
-        end
-        return if periods.nil? || periods.match?(Values::PERIOD_TEXT)
-
-        errors << "時限は「2」「3・4」「2/3」「3/4－前半」「#{Values::UNDECIDED}」のように書いてください(空欄可)。"
       end
 
       def validate_choice(label, value, allowed)

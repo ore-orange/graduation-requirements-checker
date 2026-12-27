@@ -6,8 +6,7 @@ module TimetableImport
   class ImporterTest < ActiveSupport::TestCase
     def row(overrides = {})
       { '要確認' => '', '学期' => '前期', '講義コード' => '610000071', '科目番号' => '工共100',
-        '科目名' => '工学基礎演習', '単位' => '2', '必修選択' => '必修', '受講年次' => '1', '曜日' => '金',
-        '時限' => '2・3', '開講区分' => '1Q', '備考' => '' }.merge(overrides)
+        '科目名' => '工学基礎演習', '単位' => '2', '必修選択' => '必修', '受講年次' => '1', '備考' => '' }.merge(overrides)
     end
 
     # 年度と学科は行ごとではなく取り込み全体で1つなので、Importerの引数で渡す。
@@ -33,26 +32,7 @@ module TimetableImport
       course = Course.offered.sole
       assert_equal ['工共100', 2, '610000071'], [course.course_number, course.credits, course.lecture_code]
       assert_equal [1], course.grade_years
-      assert_equal '2・3', course.periods
-      assert_equal %w[前期 必修 金 1Q], [course.semester, course.requirement_type, course.weekday, course.term_type]
-    end
-
-    test 'stores intensive courses without weekday or periods' do
-      importer([row('曜日' => '', '時限' => '', '開講区分' => '集中', '受講年次' => '2・3・4')]).call(apply: true)
-
-      course = Course.offered.sole
-      assert_nil course.weekday
-      assert_nil course.periods
-      assert_equal [2, 3, 4], course.grade_years
-    end
-
-    test 'stores weekdays and periods as the timetable writes them' do
-      importer([row('曜日' => '月/水', '時限' => '3/2'),
-                row('講義コード' => '610000072', '曜日' => '金', '時限' => '3/4－前半'),
-                row('講義コード' => '610000073', '曜日' => 'その他', '時限' => 'その他', '開講区分' => '集中')]).call(apply: true)
-
-      assert_equal [%w[月/水 3/2], %w[金 3/4－前半], %w[その他 その他]],
-                   Course.offered.order(:lecture_code).pluck(:weekday, :periods)
+      assert_equal %w[前期 必修], [course.semester, course.requirement_type]
     end
 
     test '同じ年度・学期・講義コードの取り込みは変更がなければ変更なしになる' do
@@ -64,12 +44,12 @@ module TimetableImport
     end
 
     test '同じ年度・学期・講義コードの取り込みは更新になる' do
-      importer([row('曜日' => '月')], year: 2026).call(apply: true)
-      result = importer([row('曜日' => '火')], year: 2026).call(apply: true)
+      importer([row('受講年次' => '1')], year: 2026).call(apply: true)
+      result = importer([row('受講年次' => '2')], year: 2026).call(apply: true)
 
       assert_equal 1, Course.offered.count
       assert_equal 1, result.updated
-      assert_equal '火', Course.offered.sole.weekday
+      assert_equal [2], Course.offered.sole.grade_years
     end
 
     test '再取り込みで科目名・単位が変わると、その行が更新される' do
@@ -110,7 +90,7 @@ module TimetableImport
     end
 
     test '同じPDFの中で同じ科目番号・科目名の行は、講義コードごとに別の行になる' do
-      result = importer([row, row('講義コード' => '610000072', '時限' => '4')]).call(apply: true)
+      result = importer([row, row('講義コード' => '610000072')]).call(apply: true)
 
       assert_equal 2, result.created
       assert_equal 2, Course.offered.count
@@ -129,7 +109,7 @@ module TimetableImport
     test 'unresolved review flag blocks the whole import' do
       result = nil
       assert_no_difference 'Course.count' do
-        result = importer([row, row('講義コード' => '610002071', '要確認' => '時限が不明')]).call(apply: true)
+        result = importer([row, row('講義コード' => '610002071', '要確認' => '受講年次が不明')]).call(apply: true)
       end
 
       assert_not result.ok?
@@ -138,11 +118,11 @@ module TimetableImport
     end
 
     test 'rejects malformed values with the row number' do
-      result = importer([row('必修選択' => '必', '曜日' => '日', '時限' => '4(・5)', '単位' => 'abc')]).call
+      result = importer([row('必修選択' => '必', '受講年次' => '前期', '単位' => 'abc')]).call
 
-      assert_equal 4, result.errors.size
+      assert_equal 3, result.errors.size
       assert(result.errors.all? { |message| message.start_with?('1行目') })
-      %w[単位 必修選択 曜日 時限].each { |label| assert(result.errors.any? { |message| message.include?(label) }) }
+      %w[単位 必修選択 受講年次].each { |label| assert(result.errors.any? { |message| message.include?(label) }) }
     end
 
     test 'credits must be whole numbers' do

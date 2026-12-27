@@ -38,6 +38,8 @@ module TimetableImport
               '曜日' => '月', '時限' => '1', '備考' => '※備考' }.freeze
     SECOND = { '講義コード' => '610002071', '科目番号' => '工共112', '科目名' => '工業数学Ⅱ', '単位' => '2',
                '曜日' => '火', '時限' => '2' }.freeze
+    # 曜日と時限の列は、PDFにはあるが読まない
+    READ_FIRST = FIRST.except('曜日', '時限').freeze
 
     # 横線は y=20,40,60,80、縦線は列の境目。horizontal で横線を差し替えられる。
     def page(chars, horizontal: [20, 40, 60, 80].map { |y| line(y, 10, RIGHT) }, short: [])
@@ -64,8 +66,7 @@ module TimetableImport
     end
 
     test 'names each column by its header word' do
-      assert_equal({ '講義コード' => 40, '科目番号' => 90, '科目名' => 155, '単位' => 210, '曜日' => 235, '時限' => 265,
-                     '備考' => 340 }, table.header)
+      assert_equal({ '講義コード' => 40, '科目番号' => 90, '科目名' => 155, '単位' => 210, '備考' => 340 }, table.header)
     end
 
     test 'has no header on a page that continues the previous one' do
@@ -73,21 +74,14 @@ module TimetableImport
     end
 
     test 'reads the text of each cell in a lecture row' do
-      assert_equal FIRST, values(table)
-      assert_equal SECOND.merge('備考' => ''), values(table, 1)
+      assert_equal READ_FIRST, values(table)
+      assert_equal SECOND.except('曜日', '時限').merge('備考' => ''), values(table, 1)
     end
 
     test 'joins a course name wrapped onto the next line' do
       chars = header_words + course(55, FIRST.merge('科目名' => '工学基礎')) + word('演習', 112, 51 + 7)
 
       assert_equal '工学基礎演習', values(table(chars))['科目名']
-    end
-
-    test 'keeps a line break as a slash between two weekdays, but joins a wrapped period' do
-      chars = header_words + course(52, FIRST.merge('曜日' => '月', '時限' => '3-')) +
-              word('木', 222, 58) + word('4前半', 252, 58)
-
-      assert_equal %w[月/木 3-4前半], values(table(chars)).values_at('曜日', '時限')
     end
 
     test 'keeps spaces only inside course names' do
@@ -125,7 +119,7 @@ module TimetableImport
       horizontal = [line(20, 10, RIGHT), line(40, 10, RIGHT), line(60, 151, RIGHT), line(60.5, 10, 150),
                     line(80, 10, RIGHT), line(80.8, 10, RIGHT)]
 
-      assert_equal FIRST, values(table(horizontal: horizontal))
+      assert_equal READ_FIRST, values(table(horizontal: horizontal))
     end
   end
 end

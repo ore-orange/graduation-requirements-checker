@@ -6,8 +6,7 @@ require 'minitest/mock'
 class TimetableUploadTest < ActiveSupport::TestCase
   # PDFから読み取った1科目ぶんの行(TimetableImport::TimetableRows.read が返す形)。読めなかった値は空で、要確認が付く。
   ROWS = [{ '学期' => '前期', '講義コード' => '610000071', '科目番号' => '', '科目名' => '演習', '単位' => '',
-            '必修選択' => '', '受講年次' => '', '曜日' => '', '時限' => '', '開講区分' => '', '備考' => '',
-            '要確認' => '科目番号なし' }].freeze
+            '必修選択' => '', '受講年次' => '', '備考' => '', '要確認' => '科目番号なし' }].freeze
 
   def build_upload(renderer)
     TimetableImport::TimetableRows.stub(:read, ROWS) do
