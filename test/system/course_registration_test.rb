@@ -65,7 +65,7 @@ class CourseRegistrationTest < ApplicationSystemTestCase
     within('form[method=get]') { assert_select 'department_id', selected: sample_department.name }
 
     click_on '条件を消す'
-    assert_selector '#registered-terms'
+    assert_text '条件を入れて「しぼりこむ」を押すと、講義が表示されます。'
     page.go_back
     assert_selector 'td', text: '工学基礎演習'
     within('form[method=get]') do

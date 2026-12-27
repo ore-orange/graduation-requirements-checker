@@ -67,11 +67,6 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     TimetableUpload.order(:id).last
   end
 
-  # 登録状況の表の、1行ごとの値(「講義を見る」の列は除く)
-  def registered_rows
-    css_select('#registered-terms tbody tr').map { |row| row.css('td').map { it.text.squish }.first(5) }
-  end
-
   # 保存の前に出す小窓の { 項目 => 値 }
   def save_dialog_items
     css_select('#save-dialog dt').map { it.text.squish }.zip(css_select('#save-dialog dd').map { it.text.squish }).to_h
@@ -309,29 +304,15 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     assert_select 'td', text: "#{sample_department.faculty.name} #{sample_department.name}"
   end
 
-  test '絞り込んでいないときは講義を出さず、登録されている年度・学期・学部・学科と件数を出す' do
-    import_rows([offering_row(lecture_code: 'k001', name: '情報処理概論'), offering_row(lecture_code: 'k002')])
-    import_rows([offering_row(lecture_code: 'k003').merge('学期' => '後期')])
-    TimetableImport::Importer.new([offering_row(name: '大学英語')], year: 2025, department_id: nil).call(apply: true)
+  test '絞り込んでいないときは講義を出さず、絞り込むと出ることを案内する' do
+    import_rows([offering_row(lecture_code: 'k001', name: '情報処理概論')])
 
     get admin_course_registrations_path, env: ENV_LOCAL
 
-    assert_select 'td', text: '情報処理概論', count: 0
-    assert_select 'nav[aria-label=ページ送り]', count: 0
-    assert_equal [['2026年度', sample_department.faculty.name, sample_department.name, '2件', '1件'],
-                  ['2025年度', '共通教育', 'なし', '1件', '—']], registered_rows
-  end
-
-  test '登録状況の行から、その年度・学部・学科の講義だけを開ける' do
-    import_rows([offering_row(lecture_code: 'k001', name: '情報処理概論')])
-    TimetableImport::Importer.new([offering_row(name: '大学英語')], year: 2026, department_id: nil).call(apply: true)
-
-    { '共通教育' => %w[大学英語 情報処理概論], sample_department.name => %w[情報処理概論 大学英語] }.each do |label, (shown, hidden)|
-      get admin_course_registrations_path, env: ENV_LOCAL
-      get css_select('#registered-terms tbody tr').find { it.text.include?(label) }.at_css('a')['href'], env: ENV_LOCAL
-      assert_select 'td', text: shown
-      assert_select 'td', text: hidden, count: 0
-      assert_select '#registered-terms', count: 0
+    assert_select 'section[aria-labelledby=registered-heading]' do
+      assert_select 'p', text: '条件を入れて「しぼりこむ」を押すと、講義が表示されます。'
+      assert_select 'table', count: 0
+      assert_select 'nav[aria-label=ページ送り]', count: 0
     end
   end
 

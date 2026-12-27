@@ -11,8 +11,8 @@ module Admin
       @year_options = YEAR_RANGE.map { |offset| current_academic_year + offset }
       @uploads = TimetableUpload.includes(:rows, department: :faculty).order(:id)
       @search = CourseSearch.new(params)
-      # 講義は件数が多いので、絞り込んだときだけ出す。絞り込んでいなければ、何が登録されているかだけを出す
-      @search.filtered? ? load_courses : @registered_terms = RegisteredTerms.new.rows
+      # 講義は件数が多いので、絞り込んだときだけ出す
+      load_courses if @search.filtered?
       # 便覧由来の科目は年度も講義コードも持たないので、これだけで一覧を出すと空の行が並ぶ。
       # 「保存された講義」の有無は、取り込んだ講義(講義コードを持つ行)で判断する。
       @any_course = Course.offered.exists?
