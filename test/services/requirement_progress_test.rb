@@ -76,5 +76,39 @@ class RequirementProgressTest < ActiveSupport::TestCase
     assert_predicate progress.for(excluded), :satisfied?
     assert_equal 0, progress.overall.credits
   end
+
+  test '修得と予定を分けて数え、修得だけで足りるかと、予定も入れて足りるかを別に返す' do
+    result = RequirementProgress.new(@set, { @first.id => 2 }, { @first.id => 6 }).for(@first)
+
+    assert_equal [8, 6, 2], [result.credits, result.earned, result.planned]
+    assert_predicate result, :satisfied?
+    assert_not result.earned_satisfied?
+    assert_equal 2, result.earned_remaining
+  end
+
+  test '上限で落とすときは予定から落とし、修得は残す' do
+    @second.update!(max_credits: 4)
+    @set = RequirementSet.find(@set.id)
+    result = RequirementProgress.new(@set, { @second.id => 4 }, { @second.id => 2 }).for(@second)
+
+    assert_equal [4, 2, 2, 2], [result.credits, result.earned, result.planned, result.uncounted]
+  end
+
+  test '予定と履修履歴から数え、履修済みは修得、履修中は予定にし、不合格と区分の無い講義は数えない' do
+    course = ->(credits) { Course.new(credits: credits) }
+    plan = PlannedCourse.new(requirement_node_id: @first.id, course: course.call(2))
+    enrollments = [
+      StudentCourse.new(requirement_node_id: @first.id, enrollment_status: 'completed', credits_earned: 4,
+                        course: course.call(4)),
+      StudentCourse.new(requirement_node_id: @first.id, enrollment_status: 'registered', course: course.call(1)),
+      StudentCourse.new(requirement_node_id: @first.id, enrollment_status: 'failed', credits_earned: 0,
+                        course: course.call(2)),
+      StudentCourse.new(requirement_node_id: nil, enrollment_status: 'completed', credits_earned: 2,
+                        course: course.call(2))
+    ]
+    result = RequirementProgress.from_records(@set, plans: [plan], enrollments: enrollments).for(@first)
+
+    assert_equal [7, 4, 3], [result.credits, result.earned, result.planned]
+  end
 end
 

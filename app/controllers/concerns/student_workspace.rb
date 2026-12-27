@@ -143,9 +143,6 @@ module StudentWorkspace
 
   def term_year(term) = @student.admission_year + term[:grade] - 1
 
-  # 箱の計画表(BoxPlan)で予定を追加できるのは、今の学期とそれ以降。
-  def term_open?(term) = term_phase(term) != :past
-
   # 今の学期から見た時期。選べる状態と、画面に出す状態の名前がこれで決まる。
   def term_phase(term)
     case TERMS.index(term) <=> TERMS.index(current_term)
