@@ -122,6 +122,41 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test '確認画面の上には、戻る・見出し・何を取り込んでいるか・破棄だけを出す' do
+    upload = create_upload
+    get admin_timetable_upload_path(upload), env: ENV_LOCAL
+
+    shown = css_select('#upload-header').first.css('a, h2, p, button').map { it.text.squish }
+    summary = "2026年度・前期・#{sample_department.faculty.name}・#{sample_department.name}・#{upload.source_filename}"
+    assert_equal ['← 戻る', '内容の確認', summary, '破棄'], shown
+    assert_select "#upload-header a[href='#{admin_course_registrations_path}']"
+
+    upload.update!(department: nil)
+    get admin_timetable_upload_path(upload), env: ENV_LOCAL
+    assert_select '#upload-header p', text: "2026年度・前期・共通教育・#{upload.source_filename}"
+  end
+
+  test '全部確認すると、保存される件数を下のバーに出す。表の下に「保存の内容」は出さない' do
+    upload = create_upload
+    get admin_timetable_upload_path(upload), env: ENV_LOCAL
+    assert_select 'h2', text: '保存の内容', count: 0
+
+    upload.rows.each { it.update!(confirmed: true) }
+    get admin_timetable_upload_path(upload), env: ENV_LOCAL
+    assert_select '#action-bar', text: /講義の新規 #{upload.rows.size}件・更新 0件・変更なし 0件/
+    assert_select 'button:not([disabled])', text: '保存する'
+  end
+
+  test '確認済みなのに保存できない行があれば、理由を下のバーに出す' do
+    upload = create_upload
+    upload.rows.each { it.update!(confirmed: true) }
+    upload.rows.first.update!(credits: 'x')
+    get admin_timetable_upload_path(upload), env: ENV_LOCAL
+
+    assert_select '#action-bar li', text: /1行目.*単位は0以上1000未満の整数/
+    assert_select 'button[disabled]', text: '保存する'
+  end
+
   test 'the pdf pane shows every page, and is left out when there are no images' do
     upload = create_upload
     FileUtils.mkdir_p(upload.images_dir)
@@ -303,7 +338,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     upload = TimetableUpload.sole
     assert_nil upload.department_id
     get admin_timetable_upload_path(upload), env: ENV_LOCAL
-    assert_match '2026年度 共通教育 前期', response.body
+    assert_match '2026年度・前期・共通教育', response.body
 
     update_rows(upload, confirmed: upload.rows.to_a, changes: { upload.rows.first => {} })
     post commit_admin_timetable_upload_path(upload), env: ENV_LOCAL
@@ -367,7 +402,6 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     assert_select 'input[type=submit][value=更新]', 0
     assert_select 'thead.sticky'
     assert_select 'form#rows-form'
-    assert_select 'p', text: /必ず、PDFと見比べて内容を確認してください/
   end
 
   test 'cannot commit until every row is confirmed' do

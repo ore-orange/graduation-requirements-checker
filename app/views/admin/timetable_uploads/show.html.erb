@@ -1,4 +1,4 @@
-<% content_for :title, "取り込みの確認 | #{app_name}" %>
+<% content_for :title, "内容の確認 | #{app_name}" %>
 <%# 更新後のリダイレクトで、ページ全体を読み込み直さず差分だけ反映し、スクロール位置を保つ %>
 <% content_for :head do %>
   <meta name="turbo-refresh-method" content="morph">
@@ -7,7 +7,7 @@
 <% content_for :wide, true %>
 <% content_for :full_bleed, true %>
 <% savable = @preview&.ok? %>
-<% save_reason = savable ? nil : (@preview.nil? ? "あと#{@upload.unconfirmed_count}行を確認済みにすると保存できます" : '直す点があります。下の「保存の内容」を確認してください') %>
+<% save_reason = savable ? nil : (@preview.nil? ? "あと#{@upload.unconfirmed_count}行を確認済みにすると保存できます" : '直す点があるので保存できません') %>
 <% with_pdf = @upload.page_count.positive? %>
 <% field_class = 'w-full rounded border border-slate-300 bg-white px-1.5 py-1' %>
 <%# 幅1024px以上では、画面全体を窓の高さに収め、PDFと表をそれぞれの欄の中だけでスクロールさせる。
@@ -15,19 +15,13 @@
 <div data-controller="add-row" class="lg:flex lg:h-dvh lg:min-h-[36rem] lg:flex-col">
 <%= render 'shared/nav' %>
 <main class="mx-auto w-full <%= content_width_class %> space-y-6 px-4 pt-6 pb-32 sm:px-6 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:gap-3 lg:space-y-0 lg:px-8 lg:py-3">
-  <header class="lg:shrink-0">
-    <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
-      <%= link_to '← 講義データ登録', admin_course_registrations_path, class: 'text-sm font-semibold text-slate-700 underline underline-offset-4' %>
-      <h2 class="text-base font-bold text-slate-900">取り込みの確認</h2>
-      <p class="text-sm text-slate-600"><%= @upload.classification_label %></p>
-      <p class="text-sm text-slate-600"><%= @upload.source_filename %> / <%= @upload.rows.size %>行</p>
-      <%= button_to '取り込みを破棄する', [:admin, @upload], method: :delete, class: 'cursor-pointer text-sm font-semibold text-red-800 underline underline-offset-4',
-                    form: { class: 'ml-auto', data: { turbo_confirm: 'この取り込みを破棄します。よろしいですか?' } } %>
-    </div>
-    <p class="mt-1.5 text-sm text-slate-600">
-      <strong class="text-red-700">必ず、PDFと見比べて内容を確認してください。違う値は直してから、右端の「確認済み」にチェックします（チェックした時点で保存されます）。</strong>
-      講義のデータは、下の「保存する」を押すまで変わりません。
-    </p>
+  <header id="upload-header" class="flex flex-wrap items-center gap-x-4 gap-y-1 lg:shrink-0">
+    <% link_class = 'cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-1 text-sm font-semibold hover:bg-slate-50' %>
+    <%= link_to '← 戻る', admin_course_registrations_path, class: "#{link_class} text-slate-700" %>
+    <h2 class="text-base font-bold text-slate-900">内容の確認</h2>
+    <p class="min-w-0 text-sm break-all text-slate-600"><%= upload_summary(@upload) %></p>
+    <%= button_to '破棄', [:admin, @upload], method: :delete, class: "#{link_class} text-red-800",
+                  form: { class: 'ml-auto', data: { turbo_confirm: 'この取り込みを破棄します。よろしいですか?' } } %>
   </header>
 
   <%= render 'shared/toast' %>
@@ -114,28 +108,24 @@
     </table>
   <% end %>
 
-  <section aria-labelledby="commit-heading" class="mt-6 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs">
-    <h2 id="commit-heading" class="text-base font-bold text-slate-900">保存の内容</h2>
-    <% if @preview.nil? %>
-      <p class="mt-2 text-slate-700">未確認の行が <%= @upload.unconfirmed_count %>行 あります。すべて確認済みにすると保存できます。</p>
-    <% elsif @preview.ok? %>
-      <p class="mt-2 text-slate-700">講義の新規 <%= @preview.created %>件・更新 <%= @preview.updated %>件・変更なし <%= @preview.unchanged %>件</p>
-    <% else %>
-      <p class="mt-2 font-semibold text-red-900">次の点を直してください。何も保存していません。</p>
-      <ul class="mt-2 list-disc space-y-1 pl-5 text-red-900"><% @preview.errors.each do |message| %><li><%= message %></li><% end %></ul>
-    <% end %>
-  </section>
   </div>
   <% end %>
 </main>
 
 <%# 保存は別のformにして、下に固定したバーのボタンから form 属性で結び付ける %>
 <%= form_with url: commit_admin_timetable_upload_path(@upload), id: 'commit-form' do %><% end %>
-<div id="action-bar" class="fixed inset-x-0 bottom-0 z-40 border-t lg:static lg:shrink-0 border-slate-300 bg-white/95 shadow-[0_-2px_8px_rgba(0,0,0,0.08)] backdrop-blur">
+<div id="action-bar" class="fixed inset-x-0 bottom-0 z-40 border-t border-slate-300 lg:relative lg:shrink-0 bg-white/95 shadow-[0_-2px_8px_rgba(0,0,0,0.08)] backdrop-blur">
   <div class="mx-auto flex w-full <%= content_width_class %> flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+    <% if @preview && !savable %>
+      <ul class="max-h-24 w-full list-disc overflow-y-auto pl-5 text-sm text-red-900"><% @preview.errors.each do |message| %><li><%= message %></li><% end %></ul>
+    <% end %>
     <p class="text-sm text-slate-800">
       <span class="font-semibold">未確認 <%= @upload.unconfirmed_count %>行</span>
-      <% if save_reason %><span id="save-reason" class="ml-2 text-slate-600"><%= save_reason %></span><% end %>
+      <% if save_reason %>
+        <span id="save-reason" class="ml-2 text-slate-600"><%= save_reason %></span>
+      <% else %>
+        <span class="ml-2 text-slate-600">講義の新規 <%= @preview.created %>件・更新 <%= @preview.updated %>件・変更なし <%= @preview.unchanged %>件</span>
+      <% end %>
     </p>
     <div class="flex flex-wrap items-center gap-3">
       <span class="text-xs text-slate-600" data-add-row-target="label">表のいちばん下に</span>

@@ -8,6 +8,12 @@ module TimetableUploadsHelper
     [['共通教育（学科なし）', TimetableUpload::GENERAL_EDUCATION]] + faculties.map { |faculty| [faculty.name, faculty.id] }
   end
 
+  # 確認画面の上に出す、何を取り込んでいるか。「2026年度・前期・工学部・工学科・a.pdf」
+  def upload_summary(upload)
+    organization = upload.department ? [upload.department.faculty.name, upload.department.name] : ['共通教育']
+    ["#{upload.year}年度", upload.semester, *organization, upload.source_filename].compact_blank.join('・')
+  end
+
   # 一覧の「学部・学科」。便覧由来の科目は学科も学部も持たないので「—」。
   def course_organization(course)
     return "#{course.department.faculty.name} #{course.department.name}" if course.department
