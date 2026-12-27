@@ -42,10 +42,6 @@ class CourseTest < ActiveSupport::TestCase
     assert_predicate build_course(year: nil, department: nil), :valid?
   end
 
-  test '必修選択は選択肢の外を拒否する' do
-    assert_not build_course(requirement_type: '必').valid?
-  end
-
   test 'offered は講義コードを持つ行だけを返す' do
     build_catalogue_course.save!
     offered = build_course(lecture_code: 'k001')

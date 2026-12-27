@@ -19,7 +19,6 @@ module TimetableImport
       course_number: 105..137,
       name: 138..244,
       credits: 245..266,
-      requirement: 300..326,
       grade: 460..502,
       note: 770..2000
     }.freeze
@@ -32,7 +31,6 @@ module TimetableImport
     }.freeze
 
     LECTURE_CODE = /\A\d{9}\z/
-    REQUIREMENTS = { '必' => '必修', '選' => '選択' }.freeze
     # 表の最初の行の上にある見出し行を除くための余裕
     HEADER_MARGIN = 20
     LINE_GAP = 6
@@ -134,7 +132,6 @@ module TimetableImport
         '科目番号' => cell(spans, :course_number),
         '科目名' => name(spans),
         '単位' => Values.half_width(cell(spans, :credits)),
-        '必修選択' => REQUIREMENTS.fetch(cell(spans, :requirement), cell(spans, :requirement)),
         '受講年次' => Values.half_width(cell(spans, :grade)),
         '備考' => note(spans)
       }
@@ -168,7 +165,6 @@ module TimetableImport
       reasons << '科目番号なし' if row['科目番号'].empty?
       reasons << '科目名なし' if row['科目名'].empty?
       reasons << '単位が整数でない' unless row['単位'].match?(/\A\d+\z/)
-      reasons << '必修選択が不明' unless Values::REQUIREMENT_TYPES.include?(row['必修選択'])
       reasons << '受講年次が不明' unless row['受講年次'].match?(Values::DIGIT_LIST)
       reasons
     end

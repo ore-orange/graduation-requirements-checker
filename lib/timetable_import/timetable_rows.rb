@@ -5,8 +5,6 @@ module TimetableImport
   # 行は、日本語の見出しをキーにしたハッシュ。確認画面(TimetableUploadRow.attributes_from_parsed)と保存はこの形を受け取る。
   # 読み取りに自信のない値には「要確認」に理由を入れる。人が直して空にするまでDBには保存されない。
   class TimetableRows
-    REQUIREMENTS = { '必' => '必修', '選' => '選択' }.freeze
-
     # PDFを読んで行を返す。読めないPDFは PdfLayout::Error になる。
     def self.read(pdf_path, semester:)
       new(PdfLayout.read(pdf_path), semester: semester).rows
@@ -38,14 +36,11 @@ module TimetableImport
         '科目番号' => Values.course_number(values['科目番号']),
         '科目名' => values.fetch('科目名', ''),
         '単位' => Values.half_width(values['単位']),
-        '必修選択' => requirement(values.fetch('必修選択', '')),
         '受講年次' => Values.digit_list(values['受講年次']),
         '備考' => values.fetch('備考', '')
       }
       row.merge('要確認' => review_reasons(row, cells.erased).join('、'))
     end
-
-    def requirement(text) = REQUIREMENTS.fetch(text, text)
 
     # 値が線で消されて、代わりの値が書かれていない項目も、人に決めてもらう。
     def review_reasons(row, erased)
@@ -55,7 +50,6 @@ module TimetableImport
     def value_reasons(row)
       reasons = name_reasons(row)
       reasons << '単位が整数でない' unless row['単位'].match?(/\A\d+\z/)
-      reasons << '必修選択が不明' unless requirement_known?(row['必修選択'])
       reasons << '受講年次が不明' unless grade_known?(row['受講年次'])
       reasons
     end
@@ -73,13 +67,9 @@ module TimetableImport
     # どちらの幅も合わせて数える。括弧の無い名前が切れていても、これでは気づけない。
     def unclosed_bracket?(name) = name.count('（(') > name.count('）)')
 
-    # 受講年次も空でよい。共通教育の日本語・日本事情の科目などは、PDFで受講年次のマスが空になっている。
+    # 受講年次は空でもよい。共通教育の日本語・日本事情の科目などは、PDFで受講年次のマスが空になっている。
     # 空のまま保存する(Course の受講年次は空の並びになる)。空でない値は「1・2」のような数字の並びに限る。
     def grade_known?(text) = text.empty? || text.match?(Values::DIGIT_LIST)
-
-    # 必修選択は空でもよい。共通教育は学科によって必修・選択が変わるので、ほとんどの行が空で書かれている。
-    # 罫線のマスごとに読むので、空なのはマスが空のとき。空のまま保存する(Course も空を許す)。
-    def requirement_known?(text) = text.empty? || Values::REQUIREMENT_TYPES.include?(text)
   end
 end
 

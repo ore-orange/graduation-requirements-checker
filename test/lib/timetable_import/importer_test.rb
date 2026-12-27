@@ -6,7 +6,7 @@ module TimetableImport
   class ImporterTest < ActiveSupport::TestCase
     def row(overrides = {})
       { '要確認' => '', '学期' => '前期', '講義コード' => '610000071', '科目番号' => '工共100',
-        '科目名' => '工学基礎演習', '単位' => '2', '必修選択' => '必修', '受講年次' => '1', '備考' => '' }.merge(overrides)
+        '科目名' => '工学基礎演習', '単位' => '2', '受講年次' => '1', '備考' => '' }.merge(overrides)
     end
 
     # 年度と学科は行ごとではなく取り込み全体で1つなので、Importerの引数で渡す。
@@ -32,7 +32,7 @@ module TimetableImport
       course = Course.offered.sole
       assert_equal ['工共100', 2, '610000071'], [course.course_number, course.credits, course.lecture_code]
       assert_equal [1], course.grade_years
-      assert_equal %w[前期 必修], [course.semester, course.requirement_type]
+      assert_equal '前期', course.semester
     end
 
     test '同じ年度・学期・講義コードの取り込みは変更がなければ変更なしになる' do
@@ -118,11 +118,11 @@ module TimetableImport
     end
 
     test 'rejects malformed values with the row number' do
-      result = importer([row('必修選択' => '必', '受講年次' => '前期', '単位' => 'abc')]).call
+      result = importer([row('受講年次' => '前期', '単位' => 'abc')]).call
 
-      assert_equal 3, result.errors.size
+      assert_equal 2, result.errors.size
       assert(result.errors.all? { |message| message.start_with?('1行目') })
-      %w[単位 必修選択 受講年次].each { |label| assert(result.errors.any? { |message| message.include?(label) }) }
+      %w[単位 受講年次].each { |label| assert(result.errors.any? { |message| message.include?(label) }) }
     end
 
     test 'credits must be whole numbers' do

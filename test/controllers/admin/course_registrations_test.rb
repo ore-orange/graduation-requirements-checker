@@ -14,7 +14,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
 
   # PDFから読み取った1科目ぶんの行(TimetableImport::TimetableRows.read が返す形)。
   PARSED_ROW = { '学期' => '前期', '講義コード' => '610000071', '科目番号' => '工共100', '科目名' => '工学基礎演習',
-                 '単位' => '2', '必修選択' => '必修', '受講年次' => '1', '備考' => '', '要確認' => '' }.freeze
+                 '単位' => '2', '受講年次' => '1', '備考' => '', '要確認' => '' }.freeze
 
   def post_pdf(content, **params)
     file = Tempfile.new(['timetable', '.pdf'])
@@ -46,7 +46,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
   # Importerに渡す1行。保存済みの講義を用意するのに使う。
   def offering_row(**overrides)
     { '学期' => '前期', '講義コード' => '610000071', '科目番号' => '工共100', '科目名' => '工学基礎演習',
-      '単位' => '2', '必修選択' => '必修', '受講年次' => '1', '要確認' => '' }
+      '単位' => '2', '受講年次' => '1', '要確認' => '' }
       .merge(overrides.transform_keys { |key| ROW_LABELS.fetch(key) })
   end
 
@@ -72,14 +72,14 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
                                      source_filename: 'big.pdf')
     count.times do |index|
       upload.rows.create!(position: index, lecture_code: format('%09d', index), course_number: "工共#{100 + index}",
-                          name: "科目#{index + 1}", credits: '2', requirement_type: '必修', grade_text: '1')
+                          name: "科目#{index + 1}", credits: '2', grade_text: '1')
     end
     upload
   end
 
   test 'tab is shown in the navigation and lists registered offerings' do
     import_rows([{ '学期' => '前期', '講義コード' => '1', '科目番号' => '工共100', '科目名' => '工学基礎演習',
-                   '単位' => '2', '必修選択' => '必修', '受講年次' => '1', '要確認' => '' }])
+                   '単位' => '2', '受講年次' => '1', '要確認' => '' }])
 
     get admin_course_registrations_path, env: ENV_LOCAL
 
@@ -103,7 +103,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     assert_redirected_to admin_timetable_upload_path(upload)
     assert_equal '前期', upload.semester
     row = upload.rows.first
-    assert_equal ['工学基礎演習', '必修', '1', false], [row.name, row.requirement_type, row.grade_text, row.confirmed]
+    assert_equal ['工学基礎演習', '1', false], [row.name, row.grade_text, row.confirmed]
   end
 
   test 'page images are served for the pages that exist only' do
@@ -351,19 +351,17 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     assert_match 'PDFを読み取れませんでした', flash[:alert]
   end
 
-  test 'fixed-value fields are selects, there is no schedule, and the page has one save button in the footer' do
+  test 'the grade is a select, dropped fields are not shown, and the page has one save button in the footer' do
     upload = create_upload
     row = upload.rows.first
 
     get admin_timetable_upload_path(upload), env: ENV_LOCAL
 
-    %w[requirement_type grade_text].each do |field|
-      assert_select "select[name='rows[#{row.id}][#{field}]']"
-    end
-    %w[weekday period_text term_type].each do |field|
+    assert_select "select[name='rows[#{row.id}][grade_text]']"
+    %w[requirement_type weekday period_text term_type].each do |field|
       assert_select "[name='rows[#{row.id}][#{field}]']", 0
     end
-    %w[曜日 時限 開講区分].each { |label| assert_select 'th', text: label, count: 0 }
+    %w[必修選択 曜日 時限 開講区分].each { |label| assert_select 'th', text: label, count: 0 }
     assert_select "input[type=number][name='rows[#{row.id}][credits]']"
     assert_select 'button', text: '保存する', count: 1
     assert_select 'input[type=submit][value=更新]', 0
@@ -581,7 +579,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     assert_select "tbody#row-#{added.id} td", text: /科目名が空です/
 
     filled = { 'lecture_code' => '610000099', 'course_number' => '工共199', 'name' => '読み落とした科目',
-               'credits' => '2', 'requirement_type' => '選択', 'grade_text' => '2' }
+               'credits' => '2', 'grade_text' => '2' }
     update_rows(upload, changes: { added => filled, parsed => {} }, confirmed: [added, parsed])
     assert_predicate added.reload, :confirmed
 
@@ -617,7 +615,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
   test 'saved offerings list is paginated at the bottom only' do
     rows = Array.new(35) do |index|
       { '学期' => '前期', '講義コード' => format('%09d', index), '科目番号' => "工共#{index}", '科目名' => "科目#{index}",
-        '単位' => '2', '必修選択' => '必修', '受講年次' => '1',
+        '単位' => '2', '受講年次' => '1',
         '要確認' => '' }
     end
     import_rows(rows)

@@ -50,16 +50,16 @@ module TimetableImport
 
       assert_equal(
         { '学期' => '後期', '講義コード' => '610000071', '科目番号' => '工共100', '科目名' => '英語講読演習 中級',
-          '単位' => '2', '必修選択' => '必修', '受講年次' => '1・2・3・4', '備考' => '※備考', '要確認' => '' },
+          '単位' => '2', '受講年次' => '1・2・3・4', '備考' => '※備考', '要確認' => '' },
         rows(page(BASE.merge(written)), semester: '後期').first
       )
     end
 
-    test 'ignores the weekday, period and term columns, whatever they say' do
-      read = row({ '曜日' => '月木', '時限' => '4(・5)', '開講区分' => '不明' })
+    test 'ignores the requirement, weekday, period and term columns, whatever they say' do
+      read = row({ '必修選択' => '選必', '曜日' => '月木', '時限' => '4(・5)', '開講区分' => '不明' })
 
       assert_equal '', read['要確認']
-      assert_empty read.keys & %w[曜日 時限 開講区分]
+      assert_empty read.keys & %w[必修選択 曜日 時限 開講区分]
     end
 
     test 'reads a course number written in full width as half width' do
@@ -77,11 +77,6 @@ module TimetableImport
 
       assert_equal ['610000071', ''], listed.values_at('講義コード', '科目名')
       assert_includes listed['要確認'], '科目名なし'
-    end
-
-    test 'accepts an empty requirement, as general education leaves it blank, but flags other text' do
-      assert_equal ['', ''], row({ '必修選択' => '' }).values_at('必修選択', '要確認')
-      assert_equal %w[選必 必修選択が不明], row({ '必修選択' => '選必' }).values_at('必修選択', '要確認')
     end
 
     test 'flags a name whose bracket is not closed, as it may be cut off in the PDF' do

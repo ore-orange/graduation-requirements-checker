@@ -31,7 +31,7 @@ module TimetableImport
 
       assert_equal(
         { '学期' => '前期', '講義コード' => '610000071', '科目番号' => '工共100', '科目名' => '工学基礎演習',
-          '単位' => '2', '必修選択' => '必修', '受講年次' => '1', '備考' => '※備考', '要確認' => '' },
+          '単位' => '2', '受講年次' => '1', '備考' => '※備考', '要確認' => '' },
         row
       )
     end
@@ -61,9 +61,9 @@ module TimetableImport
       assert_equal(%w[610000071 610002071], parse(*pages).pluck('講義コード'))
     end
 
-    test 'flags rows whose credits or requirement cannot be read' do
-      row = parse(header + course(code: '610000071', top: 153, credits: '', requirement: '')).first
-      assert_equal '単位が整数でない、必修選択が不明', row['要確認']
+    test 'flags rows whose credits cannot be read' do
+      row = parse(header + course(code: '610000071', top: 153, credits: '')).first
+      assert_equal '単位が整数でない', row['要確認']
     end
 
     # 縮尺の違うPDF(知能情報コースの後半など)は、全体のx座標が縮んでいる。見出しの位置から基準の座標に直して読む。
@@ -83,7 +83,7 @@ module TimetableImport
 
       assert_equal(
         { '学期' => '前期', '講義コード' => '610004072', '科目番号' => '工共114', '科目名' => 'プログラミングI',
-          '単位' => '2', '必修選択' => '必修', '受講年次' => '1', '備考' => '※備考', '要確認' => '' },
+          '単位' => '2', '受講年次' => '1', '備考' => '※備考', '要確認' => '' },
         row
       )
     end

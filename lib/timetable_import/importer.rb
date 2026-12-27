@@ -59,8 +59,7 @@ module TimetableImport
 
     # 1行ぶんの検証と型変換
     class RowAttributes
-      attr_reader :errors, :semester, :lecture_code, :course_number, :name, :credits, :requirement_type,
-                  :grade_years
+      attr_reader :errors, :semester, :lecture_code, :course_number, :name, :credits, :grade_years
 
       def initialize(row)
         @errors = []
@@ -69,14 +68,13 @@ module TimetableImport
         @course_number = row['科目番号'].presence
         @name = row['科目名']
         @credits = parse_credits(row['単位'])
-        @requirement_type = row['必修選択'].presence
         @grade_years = parse_digits(row['受講年次'], '受講年次')
         validate(row['要確認'])
       end
 
       def course_attributes
         { course_number: course_number, name: name, credits: credits, semester: semester,
-          lecture_code: lecture_code, requirement_type: requirement_type, grade_years: grade_years }
+          lecture_code: lecture_code, grade_years: grade_years }
       end
 
       private
@@ -87,11 +85,6 @@ module TimetableImport
         errors << '講義コードが空です。' if lecture_code.nil?
         errors << '科目名が空です。' if name.blank?
         errors << '単位は0以上1000未満の整数にしてください。' unless credits
-        validate_choice('必修選択', requirement_type, Values::REQUIREMENT_TYPES)
-      end
-
-      def validate_choice(label, value, allowed)
-        errors << "#{label}は#{allowed.join('か')}にしてください(空欄可)。" unless value.nil? || allowed.include?(value)
       end
 
       def parse_credits(text)

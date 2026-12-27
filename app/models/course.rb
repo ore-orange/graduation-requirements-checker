@@ -5,7 +5,6 @@
 # 開講の列(年度・学期・講義コードなど)が空の行は、以前に便覧や自由入力から作られたもの。新しくは作らない。
 class Course < ApplicationRecord
   SEMESTERS = TimetableImport::Values::SEMESTERS
-  REQUIREMENT_TYPES = TimetableImport::Values::REQUIREMENT_TYPES
 
   has_many :student_courses, dependent: :restrict_with_error
   has_many :students, through: :student_courses
@@ -28,7 +27,6 @@ class Course < ApplicationRecord
   validates :semester, presence: true, if: -> { lecture_code.present? }
   validates :lecture_code, presence: true, if: -> { semester.present? }
   validates :lecture_code, uniqueness: { scope: %i[year semester] }, allow_nil: true
-  validates :requirement_type, inclusion: { in: REQUIREMENT_TYPES }, allow_nil: true
   validates :year, numericality: { only_integer: true, greater_than_or_equal_to: 1, less_than_or_equal_to: 9999 },
                    allow_nil: true
 
