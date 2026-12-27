@@ -56,7 +56,7 @@ module TimetableImport
                    chars.map { |char| [char.x, char.y, char.width, char.size].map { it.round(2) } })
     end
 
-    test 'keeps half-width spaces, which pdf-reader itself leaves out' do
+    test 'keeps half-width spaces' do
       chars = read_page(text('(6 1) Tj')).chars
 
       assert_equal ['6', ' ', '1'], chars.map(&:text)

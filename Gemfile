@@ -50,7 +50,7 @@ gem 'thruster', require: false
 gem 'image_processing', '~> 2.3'
 
 # 講義登録で、授業時間配当表PDFの文字と罫線の位置を読み取る
-gem 'pdf-reader', '~> 2.16'
+gem 'pdf-reader', '~> 2.17'
 
 group :development, :test do
   # See https://guides.rubyonrails.org/debugging_rails_applications.html#debugging-with-the-debug-gem
