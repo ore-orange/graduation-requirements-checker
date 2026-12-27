@@ -124,6 +124,57 @@ class BoxPlanTest < ActionDispatch::IntegrationTest
     assert_select "[data-box-card='#{@language.id}']", text: %r{4\s*\+2\s*/ 12 単位}
   end
 
+  def add_custom(node, term: '1-後期', **fields)
+    custom = { name: '特別講義A', course_number: 'X101', credits: 2 }.merge(fields)
+    post plan_courses_path, params: { term: term, requirement_node_id: node.id, custom_course: custom }
+  end
+
+  test '講義DBに無い講義を自分で足すと、その学生だけの講義として区分に入り、判定に数える' do
+    assert_difference -> { Course.count } => 1, -> { @student.planned_courses.count } => 1 do
+      add_custom(@second)
+    end
+    course = Course.find_by!(name: '特別講義A')
+    assert_equal [@student, nil, 2], [course.owner_student, course.lecture_code, course.credits]
+    assert_equal @second, @student.planned_courses.find_by!(course: course).requirement_node
+
+    # 過去の学期なら履修済みとして入る
+    add_custom(@first, term: '1-前期', name: '特別講義B', course_number: 'X102', credits: 4)
+    assert_equal 'completed',
+                 @student.student_courses.joins(:course).find_by!(courses: { name: '特別講義B' }).enrollment_status
+
+    get plan_path(term: '1-後期')
+    assert_select "[data-box-row='#{@second.id}'] [data-plan]", text: /特別講義A/
+    assert_select "[data-box-group='#{@language.id}']", text: /修得 4.*予定 2.*必要 12/m
+  end
+
+  test '自分で足した講義は、ほかの学生には見えず、使えない' do
+    add_custom(@second)
+    course = Course.find_by!(name: '特別講義A')
+
+    other_user = User.create!(email: 'box-other@example.test', password: 'a-test-password')
+    other = Student.create!(user: other_user, program: @program, admission_year: 2025)
+    sign_in_as(other_user)
+
+    get plan_path(term: '1-後期', add_node: @second.id)
+    assert_select "[data-box-add-form='#{@second.id}'] option", text: /特別講義A/, count: 0
+    add(course, @second)
+    assert_equal 0, other.planned_courses.count
+  end
+
+  test '自分で足した講義は、記録を消すと講義DBからも消え、科目番号か科目名が無ければ何も残さない' do
+    add_custom(@second)
+    plan = @student.planned_courses.joins(:course).find_by!(courses: { name: '特別講義A' })
+    assert_difference -> { Course.count } => -1 do
+      delete plan_course_path(plan), params: { term: '1-後期' }
+    end
+
+    assert_no_difference -> { Course.count } do
+      add_custom(@second, name: '  ')
+      add_custom(@second, course_number: '')
+    end
+    assert_equal 0, @student.planned_courses.count
+  end
+
   test '一番下でない区分や、ほかの卒業要件の区分には入れられない' do
     add(@english, @language)
     assert_equal 0, @student.planned_courses.count

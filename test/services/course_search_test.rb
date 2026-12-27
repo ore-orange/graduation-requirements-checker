@@ -10,6 +10,17 @@ class CourseSearchTest < ActiveSupport::TestCase
     assert_equal [newer, older], CourseSearch.new({}).relation.to_a
   end
 
+  test '学生が自分で足した講義は、管理者の検索には出さない' do
+    registered = create_course(year: 2026, lecture_code: 'k001')
+    program = sample_department.programs.create!(name: 'テストコース')
+    student = Student.create!(user: User.create!(email: 'own@example.test', password: 'a-test-password'),
+                              program: program, admission_year: 2025)
+    Course.create!(name: '特別講義', course_number: 'X001', credits: 2, owner_student: student)
+
+    assert_equal [registered], CourseSearch.new({}).relation.to_a
+    assert_empty CourseSearch.new(name: '特別').relation.to_a
+  end
+
   test '年度で絞り込む' do
     create_course(year: 2025, lecture_code: 'k001')
     hit = create_course(year: 2026, lecture_code: 'k002')

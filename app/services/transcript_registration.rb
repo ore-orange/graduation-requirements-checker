@@ -60,6 +60,6 @@ class TranscriptRegistration
             .where.not(id: touched_ids).destroy_all.size
   end
 
-  def lectures_of(numbers) = Course.where(course_number: numbers)
+  def lectures_of(numbers) = Course.visible_to(@student).where(course_number: numbers)
 end
 

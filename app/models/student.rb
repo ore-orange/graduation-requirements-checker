@@ -7,6 +7,9 @@ class Student < ApplicationRecord
   has_many :courses, through: :student_courses
   has_many :planned_courses, dependent: :destroy
   has_many :future_courses, through: :planned_courses, source: :course
+  # 履修計画表で自分で足した講義(講義DBにまだ無い講義)。
+  has_many :own_courses, class_name: 'Course', foreign_key: :owner_student_id, inverse_of: :owner_student,
+                         dependent: :destroy
   has_many :student_program_assignments, dependent: :restrict_with_error
 
   # 卒業要件はコース単位で分かれる。学科はコースを通して引く。

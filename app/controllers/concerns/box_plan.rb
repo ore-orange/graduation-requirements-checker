@@ -36,7 +36,8 @@ module BoxPlan
 
     @add_node = node
     taken = enrollments.select { |enrollment| TermRecords::BLOCKED_STATUSES.include?(enrollment.enrollment_status) }
-    @addable_courses = Course.where.not(id: (@plans + taken).map(&:course_id)).order(:course_number, :name).to_a
+    @addable_courses = Course.visible_to(@student).where.not(id: (@plans + taken).map(&:course_id))
+                             .order(:course_number, :name).to_a
   end
 end
 

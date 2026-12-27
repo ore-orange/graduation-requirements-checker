@@ -17,7 +17,7 @@ module Admin
       # 「保存された講義」の有無は、取り込んだ講義(講義コードを持つ行)で判断する。
       @any_course = Course.offered.exists?
       # 絞り込みの年度は、保存済みの講義にある年度だけを出す
-      @search_years = Course.distinct.order(year: :desc).pluck(:year).compact
+      @search_years = Course.registered.distinct.order(year: :desc).pluck(:year).compact
     end
 
     private

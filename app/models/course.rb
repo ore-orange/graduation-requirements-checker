@@ -13,13 +13,22 @@ class Course < ApplicationRecord
   # 年度・学科は、開講の列を持たない以前の行が同じ表に残るため空を許す。
   # PDFから入った講義は年度を必ず持つ。学科が空なのは、共通教育の配当表から入った講義。
   belongs_to :department, optional: true
+  # 学生が履修計画表で自分で足した講義(講義DBにまだ無い講義)なら、その学生。講義登録で入った講義は空。
+  belongs_to :owner_student, class_name: 'Student', optional: true
 
   # 授業時間配当表から入った開講1件の行
   scope :offered, -> { where.not(lecture_code: nil) }
   # 共通教育の配当表から入った講義。開講の列を持たない以前の行も学科が空なので、講義コードのあるものに限る。
   scope :general_education, -> { offered.where(department_id: nil) }
+  # 講義登録で入った講義(学生が自分で足した講義を除く)。管理者の画面はこれだけを扱う。
+  scope :registered, -> { where(owner_student_id: nil) }
+  # その学生が使える講義。講義登録で入った講義と、その学生が自分で足した講義。ほかの学生が足した講義は入れない。
+  scope :visible_to, ->(student) { where(owner_student_id: [nil, student.id]) }
 
   validates :name, presence: true
+  # 学生が足した講義は開講の行ではない(講義コードを持たない)。同じ科目かどうかを科目番号で見るので、番号は必ず入れてもらう。
+  validates :lecture_code, absence: true, if: :owner_student_id?
+  validates :course_number, presence: true, if: :owner_student_id?
   validates :credits, numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than: 1000 },
                       allow_nil: true
   validates :semester, inclusion: { in: SEMESTERS }, allow_nil: true
