@@ -1,13 +1,19 @@
 <%# 全学期の一覧。plans/overview と同じ見た目で、行＝卒業要件の区分(箱)、列＝8学期 %>
 <% current_column = 'bg-indigo-50/50' %>
 <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden" data-overview>
-  <div class="px-4 sm:px-6 py-4 border-b border-slate-100">
-    <h2 class="text-base font-bold text-slate-900">全学期の一覧</h2>
-    <p class="text-xs text-slate-500 mt-0.5" data-term-credits>
-      合計 <%= credit_number(overall_credit[:total]) %>単位
-      （履修済み <%= credit_number(overall_credit[:earned]) %>・履修中 <%= credit_number(overall_credit[:current]) %>・予定 <%= credit_number(overall_credit[:planned]) %>）
-    </p>
-    <p class="text-[11px] text-slate-400 mt-1">列の見出しを押すと、その学期の画面に移ります。</p>
+  <div class="px-4 sm:px-6 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h2 class="text-base font-bold text-slate-900">全学期の一覧</h2>
+      <p class="text-xs text-slate-500 mt-0.5" data-term-credits>
+        合計 <%= credit_number(overall_credit[:total]) %>単位
+        （履修済み <%= credit_number(overall_credit[:earned]) %>・履修中 <%= credit_number(overall_credit[:current]) %>・予定 <%= credit_number(overall_credit[:planned]) %>）
+      </p>
+      <p class="text-[11px] text-slate-400 mt-1">列の見出しを押すと、その学期の画面に移ります。</p>
+    </div>
+    <div class="shrink-0 flex flex-wrap gap-2">
+      <%= render 'plans/enrollment_import_link' %>
+      <%= render 'plans/transcript_import_link' %>
+    </div>
   </div>
 
   <% groups = box_plan_groups(@requirement_set) %>
@@ -58,6 +64,23 @@
               <% end %>
             </tr>
           <% end %>
+        <% end %>
+        <% if @terms.any? { |term| @records_by_node_term.key?([nil, term]) } %>
+          <tr data-box-overview-row="unboxed">
+            <th colspan="<%= levels %>" class="p-2.5 border-r border-slate-200 bg-slate-50/30 text-left">
+              <div class="font-bold text-slate-700 text-sm">区分に入っていない講義</div>
+              <p class="mt-1 text-slate-400 font-normal">判定には数えません。</p>
+            </th>
+            <% @terms.each do |term| %>
+              <td class="p-1.5 align-top border-r border-slate-100 last:border-r-0 <%= current_column if term == @current_term %>">
+                <div class="space-y-1">
+                  <% @records_by_node_term.fetch([nil, term], []).each do |record| %>
+                    <%= render 'plans/overview_card', record: record, phase: term_phase(term) %>
+                  <% end %>
+                </div>
+              </td>
+            <% end %>
+          </tr>
         <% end %>
       </tbody>
     </table>

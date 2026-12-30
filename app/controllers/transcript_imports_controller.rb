@@ -11,6 +11,7 @@
 # PDFは保存しない。送られたPDFはリクエストの間だけ一時ファイルとしてあり、終われば消える。
 class TranscriptImportsController < ApplicationController
   include StudentWorkspace
+  include ImportRequirementNodes
 
   MAX_PDF_BYTES = 10.megabytes
   NO_ROWS_MESSAGE = 'PDFから科目の行を見つけられませんでした。成績表のPDFか確認してください。'
@@ -49,9 +50,8 @@ class TranscriptImportsController < ApplicationController
     return back_to_upload('選んだ科目が講義登録された科目に見つからなかったため、登録しませんでした。') if items.empty?
 
     result = TranscriptRegistration.new(student: @student, items: items).call
-    undecided = submitted_rows.count { |row| row[:undecided] == '1' }
-    redirect_to plan_path(view: 'all'), status: :see_other,
-                                        notice: registered_message(result, chosen.count(nil), undecided)
+    notice = registered_message(result, chosen.count(nil)) + unplaced_message(items.map(&:requirement_node_id))
+    redirect_to plan_path(view: 'all'), status: :see_other, notice: notice
   rescue ActiveRecord::RecordInvalid
     back_to_upload(SAVE_FAILED_MESSAGE)
   end
@@ -77,6 +77,7 @@ class TranscriptImportsController < ApplicationController
     @terms = transcript_terms
     @rows = matched.rows.select { |row| lookup(row.entry.academic_year, row.entry.semester) }
     @hidden = @rows.size < parser.entries.size + parser.unreadable.size
+    load_node_choices
   end
 
   # 成績表で登録できる学期。入学から今の学期まで（先の学期の修得はありえない）。
@@ -104,7 +105,8 @@ class TranscriptImportsController < ApplicationController
     return unless course
 
     TranscriptRegistration::Item.new(course: course, year: term.year, semester: term.semester,
-                                     credits: term.master(course)[:credits] || submitted_credits(row))
+                                     credits: term.master(course)[:credits] || submitted_credits(row),
+                                     requirement_node_id: submitted_node_id(row))
   end
 
   def submitted_credits(row)
@@ -119,11 +121,14 @@ class TranscriptImportsController < ApplicationController
     return [] unless raw.respond_to?(:each_pair)
 
     raw.each_pair.filter_map do |_, row|
-      row.permit(:register, :undecided, :term, :course_id, :course_text, :credits) if row.respond_to?(:permit)
+      next unless row.respond_to?(:permit)
+
+      row.permit(:register, :undecided, :term, :course_id, :course_text, :credits, :requirement_node_id)
     end
   end
 
-  def registered_message(result, unknown, undecided)
+  def registered_message(result, unknown)
+    undecided = submitted_rows.count { |row| row[:undecided] == '1' }
     message = "成績表から修得済みの科目を#{result.registered}件登録しました。"
     message += "#{result.updated}件は修得済みに更新しました。" if result.updated.positive?
     message += "同じ科目の重なっていた記録#{result.removed}件を削除しました。" if result.removed.positive?

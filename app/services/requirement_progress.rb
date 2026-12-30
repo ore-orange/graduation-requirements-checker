@@ -22,13 +22,21 @@ class RequirementProgress
 
   # 履修計画表の予定と履修履歴から数える。区分に入っていない講義は数えない。
   # 予定と履修中は予定、履修済みは修得として数え、不合格・状態未確認は数えない。
+  # 同じ科目は1回だけ数え、履修済み、履修中、予定の順に優先する(成績表を読み取っても予定は残るため)。
   def self.from_records(set, plans:, enrollments: [])
     by_kind = { planned: Hash.new(0), earned: Hash.new(0) }
-    (plans + enrollments).each do |record|
+    countable_records(plans, enrollments).each do |record|
       kind, credits = contribution(record)
-      by_kind[kind][record.requirement_node_id] += credits || 0 if kind && record.requirement_node_id
+      by_kind[kind][record.requirement_node_id] += credits || 0
     end
     new(set, by_kind[:planned], by_kind[:earned])
+  end
+
+  # 同じ科目でも年度・学期ごとに courses の行が違うので、科目番号で見分ける。番号の無い科目は行ごと。
+  def self.countable_records(plans, enrollments)
+    completed, others = enrollments.partition { |record| record.enrollment_status == 'completed' }
+    (completed + others + plans).select { |record| record.requirement_node_id && contribution(record) }
+                                .uniq { |record| record.course.course_number.presence || record.course }
   end
 
   # 講義1件が、修得・予定のどちらに何単位入るか。数えない講義は nil。
@@ -40,7 +48,7 @@ class RequirementProgress
     when *CURRENT_STATUSES then [:planned, record.course.credits]
     end
   end
-  private_class_method :contribution
+  private_class_method :countable_records, :contribution
 
   # planned_by_node・earned_by_node は { 区分のid => その区分に直接入った講義の、予定・修得の単位の合計 }。
   def initialize(set, planned_by_node, earned_by_node = {})

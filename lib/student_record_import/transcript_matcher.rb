@@ -25,8 +25,9 @@ module StudentRecordImport
     def initialize(entries, curriculum:, unreadable: [])
       @entries = entries
       @unreadable = unreadable
-      @catalogue = curriculum.fetch('courses').select { |course| course['number'] }
-                             .index_by { |course| course['number'] }
+      courses = curriculum ? curriculum.fetch('courses') : []
+      @catalogue = courses.select { |course| course['number'] }
+                          .index_by { |course| course['number'] }
       @terms = {}
     end
 

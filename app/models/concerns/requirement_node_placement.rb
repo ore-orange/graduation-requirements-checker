@@ -7,7 +7,8 @@ module RequirementNodePlacement
 
   included do
     belongs_to :requirement_node, optional: true
-    validate :requirement_node_is_leaf_of_student_set
+    # 区分を入れたときだけ確かめる。あとで区分の下に区分が足されても、状態などは変えられるようにする
+    validate :requirement_node_is_leaf_of_student_set, if: :requirement_node_id_changed?
   end
 
   private

@@ -110,5 +110,19 @@ class RequirementProgressTest < ActiveSupport::TestCase
 
     assert_equal [7, 4, 3], [result.credits, result.earned, result.planned]
   end
+
+  test '同じ科目番号の履修済みと予定は1回だけ数え、不合格の科目の取り直しは予定として数える' do
+    course = ->(number) { Course.new(course_number: number, credits: 2) }
+    plans = %w[GF101 GF201].map do |number|
+      PlannedCourse.new(requirement_node_id: @first.id, course: course.call(number))
+    end
+    enrollments = [%w[GF101 completed], %w[GF201 failed]].map do |number, status|
+      StudentCourse.new(requirement_node_id: @first.id, enrollment_status: status, credits_earned: 2,
+                        course: course.call(number))
+    end
+    result = RequirementProgress.from_records(@set, plans: plans, enrollments: enrollments).for(@first)
+
+    assert_equal [4, 2, 2], [result.credits, result.earned, result.planned]
+  end
 end
 
