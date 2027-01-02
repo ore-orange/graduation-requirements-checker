@@ -210,3 +210,27 @@ systemctl list-timers grc-backup.timer           # 次のバックアップ予�
 - `docker compose down -v`: `-v` を付けると `pgdata` ボリューム(本番 DB)が消える。止めるだけなら `stop`、再作成なら `up -d --force-recreate` を使う。
 - `/var/backups/grc` の手動削除: 古いダンプは `grc-backup` が14日で自動削除する。
 - `.env` や `DB_PASSWORD` をチャット・Issue・ログに貼ること。このリポジトリは公開されている。
+
+---
+
+## 6. 管理者を付与するとき
+
+最初の管理者は、画面からは作れない。VM 上で次の手順で付与する。
+2人目からは、管理者がアプリの「ユーザー管理」画面から付与できる(付与のたびに Google で本人確認する)。
+
+1. 管理者にしたい人が、本番に一度 Google でログインする。`users` の行は初回ログインのときに作られるので、その前だと見つからずに失敗する。
+2. VM 上で、対象の行を確かめてから管理者にする。
+
+```bash
+# 対象の行があるか、今の状態はどうか([id, email, admin] が出る)
+sudo $compose exec web ./bin/rails runner 'p User.where(email: "<メールアドレス>").pluck(:id, :email, :admin)'
+
+# 管理者にする
+sudo $compose exec web ./bin/rails runner 'User.find_by!(email: "<メールアドレス>").update!(admin: true)'
+```
+
+3. ブラウザでページを開き直し、上部に「卒業要件」「講義データ登録」「ユーザー管理」のタブが出ることを確かめる。ログインし直す必要はない。
+
+- `admin` 列が無いというエラーになったら、マイグレーションが適用されていない。[2-1](#2-1-通常は自動で行われる) の `db:migrate:status` で確かめる。
+- README にある `docker compose exec web bin/rails runner ...` は開発環境用。VM ではそのまま使えない。
+- 最後の管理者は、外すことも削除することもできない(`User` のバリデーションで止まる)。
