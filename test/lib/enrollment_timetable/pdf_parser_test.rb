@@ -21,6 +21,14 @@ module EnrollmentTimetable
        span(room, left, top + 20), span(name, left, top + 29), span(teacher, left + 90, top + 59)]
     end
 
+    # 実際のPDFと同じ並びの、「集中等」の列の1マス。教室の行がなく、行の間が詰まっている
+    def intensive_cell(code:, name:, top: 75)
+      [span(code, 803, top), span('後期集中', 903, top), span('2単位', 913, top + 9),
+       span(name, 803, top + 17), span('琉大', 896, top + 26)]
+    end
+
+    def intensive_heading = [span('土', 730, 65), span('集中等', 851, 65)]
+
     def total(value = '20')
       [span('CAP制度上限単位数', 784, 570), span('CAP制度合計単位数', 857, 570), span('26', 814, 585),
        span(value, 888, 585), span('1', 439, 587)]
@@ -47,6 +55,27 @@ module EnrollmentTimetable
     test 'joins a course name wrapped onto the line below' do
       wrapped = cell(code: '617028001', name: 'ヒューマンコンピュータ') + [span('インタラクション', 163, 253)]
       assert_equal 'ヒューマンコンピュータインタラクション', parse(heading + wrapped).lectures.first.name
+    end
+
+    test 'reads the course name in the intensive column' do
+      lectures = parse(heading + intensive_heading + intensive_cell(code: '617046002', name: '知能情報特別講義II')).lectures
+
+      assert_equal [PdfParser::Lecture.new(lecture_code: '617046002', name: '知能情報特別講義II', credits: 2)], lectures
+    end
+
+    test 'keeps stacked intensive lectures apart' do
+      stacked = intensive_cell(code: '617046002', name: '知能情報特別講義II') +
+                intensive_cell(code: '617047002', name: '知能情報特別講義III', top: 110)
+      lectures = parse(heading + intensive_heading + stacked).lectures
+
+      assert_equal %w[知能情報特別講義II 知能情報特別講義III], lectures.map(&:name)
+    end
+
+    test 'does not take the room as the name in the other columns when the pdf has an intensive column' do
+      saturday = cell(code: '617027002', name: '機械学習', left: 673)
+      lectures = parse(heading + intensive_heading + saturday).lectures
+
+      assert_equal ['機械学習'], lectures.map(&:name)
     end
 
     test 'counts a lecture held twice a week once' do
