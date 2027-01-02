@@ -44,14 +44,15 @@ module BoxPlansHelper
   # 左側の列の幅(rem)。表の最小幅に足す。
   def box_plan_left_rem(levels) = ((levels - 1) * 8) + 12
 
-  # 単位のバッジ(plans/credit_badge)に渡す値。計画表に入れた講義はすべて「予定」として数える。
-  # 必要な単位数がない区分は色を付けない。足りていれば「予定を入れれば足りる」、足りなければ「足りない」の色。
+  # 単位のバッジ(plans/credit_badge)に渡す値。履修済みは修得、予定・履修中は予定として出す。
+  # 必要な単位数がない区分は色を付けない。修得だけで足りていれば「足りる」、予定を入れれば足りるなら「見込み」の色。
   def box_badge(result)
     status = if result.required.nil? && result.satisfied? then nil
+             elsif result.earned_satisfied? then :satisfied
              elsif result.satisfied? then :projected
              else :unmet
              end
-    { credits: { earned: 0, planned: result.credits }, req: result.required, status: status }
+    { credits: { earned: result.earned, planned: result.planned }, req: result.required, status: status }
   end
 
   # 見出しの行に出す、区分の判定。
@@ -59,15 +60,19 @@ module BoxPlansHelper
     result.satisfied? ? '充足見込み' : "不足・あと#{credit_number(result.remaining)}単位"
   end
 
-  # ダッシュボードのカードとバー(dashboard/bar)に渡す値。計画表に入れた講義は、すべて青い「+」(履修中・予定)で出す。
+  # ダッシュボードのカードとバー(dashboard/bar)に渡す値。修得は緑、予定・履修中は青い「+」で出す。
+  # 判定は、予定もすべて修得したとして足りるか(今までのダッシュボードと同じ)。
   def box_summary(result)
-    planned = result.credits
-    summary = { earned: 0, planned: planned, req: result.required, earned_pct: 0, planned_pct: 0,
+    summary = { earned: result.earned, planned: result.planned, req: result.required, earned_pct: 0, planned_pct: 0,
                 status: result.satisfied? ? :satisfied : :unmet }
     return summary unless result.required&.positive?
 
-    summary.merge(planned_pct: (planned.to_f / result.required * 100).round.clamp(0, 100))
+    earned_pct = box_pct(result.earned, result.required)
+    summary.merge(earned_pct: earned_pct,
+                  planned_pct: (box_pct(result.credits, result.required) - earned_pct).clamp(0, 100))
   end
+
+  def box_pct(credits, required) = (credits.to_f / required * 100).round.clamp(0, 100)
 
   # 上限を超えて、卒業単位に数えられなかった単位の注意。講義を入れることは止めない(実際の履修登録は止められないため)。
   def box_uncounted_note(result, tag_name: :p)

@@ -23,9 +23,6 @@ class PlanCoursesController < ApplicationController
     plan = @student.planned_courses.find_by(id: params[:id])
     return head :not_found unless plan
 
-    # 手作りの卒業要件の計画表では、状態を選ばない(履修履歴に移すと、入れた区分が無くなるため)
-    return back_to_plan(alert: 'この学期では選べない状態です。') if @requirement_set
-
     status = params[:status]
     return back_to_plan(alert: 'この学期では選べない状態です。') unless status_selectable?(term_of(plan), status)
     # 今の学期の予定は、もともと「履修中」として出している
@@ -55,12 +52,17 @@ class PlanCoursesController < ApplicationController
     return back_to_plan(alert: 'この科目は履修済み・履修中、または追加済みです。') if taken_course?(course) || planned_course?(course)
     return back_to_plan(alert: "#{OVER_LIMIT_MESSAGE}科目を追加できませんでした。") unless add_course(course, term)
 
+    added_notice(term)
+  end
+
+  def added_notice(term)
     label = helpers.added_state_label(term_phase(term))
     back_to_plan(notice: "#{helpers.term_label(term)}に「#{label}」として追加しました。判定を更新しました。")
   end
 
-  def add_course(course, term)
-    placement = { course: course, academic_year: term_year(term), semester: term[:semester] }
+  # node は、手作りの卒業要件の区分(箱)。便覧の学生は nil。
+  def add_course(course, term, node = nil)
+    placement = { course: course, requirement_node: node, academic_year: term_year(term), semester: term[:semester] }
     within_term_limit?(term) do
       if term_phase(term) == :past
         @student.student_courses.create!(**placement, **StudentCourse.result('completed', course_credits(course)))
@@ -74,23 +76,21 @@ class PlanCoursesController < ApplicationController
   def record_result(plan, status)
     PlannedCourse.transaction do
       plan.destroy!
-      @student.student_courses.create!(course: plan.course, academic_year: plan.academic_year, semester: plan.semester,
+      @student.student_courses.create!(course: plan.course, requirement_node: plan.requirement_node,
+                                       academic_year: plan.academic_year, semester: plan.semester,
                                        **StudentCourse.result(status, course_credits(plan.course)))
     end
   end
 
-  # 手作りの卒業要件がある学生は、講義を区分に入れて予定にする。過去の学期にはまだ入れられない。
+  # 手作りの卒業要件がある学生は、講義を区分に入れる。過去の学期なら履修済み、今の学期以降なら予定。
   def add_to_box(term)
-    return back_to_plan(alert: '予定を追加する学期を、今の学期以降から選んでください。') unless term_open?(term)
-
     course = lecture_course
     node = requirement_node
     error = adding_error(course, node)
     return back_to_plan(alert: error) if error
+    return back_to_plan(alert: "#{OVER_LIMIT_MESSAGE}科目を追加できませんでした。") unless add_course(course, term, node)
 
-    @student.planned_courses.create!(course: course, requirement_node: node,
-                                     academic_year: term_year(term), semester: term[:semester])
-    back_to_plan(notice: '今後の履修予定に追加しました。判定を更新しました。')
+    added_notice(term)
   end
 
   def adding_error(course, node)

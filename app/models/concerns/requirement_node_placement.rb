@@ -1,0 +1,24 @@
+# frozen_string_literal: true
+
+# 講義を卒業要件の区分(箱)に入れる記録(予定・履修履歴)に共通の決まり。
+# 区分は、手作りの卒業要件があるコース・入学年度の学生だけが使う。
+module RequirementNodePlacement
+  extend ActiveSupport::Concern
+
+  included do
+    belongs_to :requirement_node, optional: true
+    validate :requirement_node_is_leaf_of_student_set
+  end
+
+  private
+
+  # 講義を入れられるのは、その学生の卒業要件の一番下の区分だけ。
+  def requirement_node_is_leaf_of_student_set
+    return if requirement_node.nil?
+    return errors.add(:requirement_node, 'はこの学生の卒業要件の区分を選んでください') \
+      unless requirement_node.requirement_set_id == student&.requirement_set&.id
+
+    errors.add(:requirement_node, 'は一番下の区分を選んでください') if requirement_node.children.exists?
+  end
+end
+

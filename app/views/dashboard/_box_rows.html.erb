@@ -33,7 +33,8 @@
             <% end %>
 
             <p class="col-start-2 row-start-3 justify-self-end text-sm tabular-nums sm:col-start-3 sm:row-span-2 sm:row-start-1 sm:self-center">
-              <span class="font-semibold text-sky-600"><%= credit_number(result.credits) %></span><%
+              <span class="font-semibold text-emerald-700"><%= credit_number(result.earned) %></span><%
+              %><% if result.planned.positive? %><span class="font-semibold text-sky-600"> +<%= credit_number(result.planned) %></span><% end %><%
               %><span class="text-slate-500"><%= result.required ? " / #{result.required}" : ' 単位' %></span>
             </p>
 

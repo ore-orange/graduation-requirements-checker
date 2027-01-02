@@ -5,6 +5,7 @@ class StudentCourse < ApplicationRecord
 
   belongs_to :student
   belongs_to :course
+  include RequirementNodePlacement
 
   validates :academic_year, numericality: { only_integer: true, greater_than: 0, less_than: 10_000 }
   validates :enrollment_status, inclusion: { in: ENROLLMENT_STATUSES }

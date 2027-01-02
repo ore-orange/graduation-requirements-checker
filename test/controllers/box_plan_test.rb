@@ -80,22 +80,48 @@ class BoxPlanTest < ActionDispatch::IntegrationTest
     assert_select "[data-box-group='#{@language.id}']", text: /予定 6.*必要 12.*不足・あと6単位/m
   end
 
-  test '状態は選べず、カードは予定として出し、状態を送っても履修履歴に移さない' do
-    add(@english, @first)
-    plan = @student.planned_courses.find_by!(course: @english)
+  test '過去の学期に入れた講義は、区分に入ったまま履修済みになり、修得として数える' do
+    add(@english, @first, term: '1-前期')
 
-    get plan_path(term: '1-後期')
-    assert_select "[data-plan='#{plan.id}'][data-card-state=planned]"
-    assert_select "[data-plan='#{plan.id}'] select[name=status]", count: 0
+    enrollment = @student.student_courses.find_by!(course: @english)
+    assert_equal [@first, 'completed', 4, 2025, '前期'],
+                 [enrollment.requirement_node, enrollment.enrollment_status, enrollment.credits_earned.to_i,
+                  enrollment.academic_year, enrollment.semester]
+    assert_equal 0, @student.planned_courses.count
 
-    patch plan_course_path(plan), params: { status: 'completed', term: '1-後期' }
-    assert PlannedCourse.exists?(plan.id)
-    assert_equal 0, @student.student_courses.count
+    get plan_path(term: '1-前期')
+    assert_select "[data-box-row='#{@first.id}'] [data-enrollment='#{enrollment.id}'][data-card-state=completed]"
+    assert_select "[data-box-row='#{@first.id}'] th", text: /修得 4.*必要 8/m
+    assert_select "[data-box-group='#{@language.id}']", text: /修得 4/
   end
 
-  test '過去の学期にはまだ入れられない' do
+  test '予定の状態を選ぶと、区分を残したまま履修履歴に移り、不合格は数えない' do
+    add(@english, @first)
+    add(@german, @second)
+    english = @student.planned_courses.find_by!(course: @english)
+    german = @student.planned_courses.find_by!(course: @german)
+
+    get plan_path(term: '1-後期')
+    assert_select "[data-plan='#{english.id}'] select[name=status]"
+
+    patch plan_course_path(english), params: { status: 'completed', term: '1-後期' }
+    patch plan_course_path(german), params: { status: 'failed', term: '1-後期' }
+    assert_equal([@first, @second], %w[大学英語 ドイツ語入門Ⅰ].map do |name|
+      @student.student_courses.joins(:course).find_by!(courses: { name: name }).requirement_node
+    end)
+
+    get plan_path(term: '1-後期')
+    assert_select "[data-box-row='#{@first.id}'] th", text: /修得 4.*必要 8/m
+    assert_select "[data-box-group='#{@language.id}']", text: /修得 4.*必要 12/m
+    assert_select "[data-box-group='#{@language.id}']", text: /予定/, count: 0
+  end
+
+  test 'ダッシュボードでは、修得を大きい数字、予定・履修中を青い「+」で出す' do
     add(@english, @first, term: '1-前期')
-    assert_equal 0, @student.planned_courses.count
+    add(@german, @second)
+
+    get root_path
+    assert_select "[data-box-card='#{@language.id}']", text: %r{4\s*\+2\s*/ 12 単位}
   end
 
   test '一番下でない区分や、ほかの卒業要件の区分には入れられない' do
