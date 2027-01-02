@@ -5,12 +5,13 @@ require 'cgi'
 module EnrollmentTimetable
   # 教務システムの「履修時間割表」PDFを読み、履修している講義の一覧にする。
   #
-  # 時間割の1マスに1講義が入っていて、マスの中の並びはどの講義も同じ。
+  # 時間割の1マスに1講義が入っていて、月〜土の列のマスの中の並びはどの講義も同じ。
   #   講義コード(9桁)      後期
   #                        2単位
   #   教室
   #   科目名
   #                     担当教員
+  # 右端の「集中等」の列だけは行の間が詰まっていて、教室の行がなく、単位のすぐ下が科目名になる。
   # そこで講義コードを目印にし、そこからの距離で単位と科目名を拾う。
   # 文字とその位置の取り出しは、講義登録と同じGhostscriptの出力(XML)を使う。
   class PdfParser
@@ -34,6 +35,9 @@ module EnrollmentTimetable
     # 講義コードから見て、単位・科目名がどれだけ下にあるか(PDFの座標は下向きに大きくなる)
     CREDITS_BELOW = 5..15
     NAME_BELOW = 25..50
+    # 「集中等」の列の科目名は約17下。ほかの列では約20下に教室があるので、NAME_BELOWを広げず分けて扱う
+    INTENSIVE_NAME_BELOW = 12..22
+    INTENSIVE_LABEL = '集中等'
     # 単位は講義コードの右側の、同じマスの中にある
     CELL_WIDTH = 127
     # 科目名の左端は講義コードの左端とそろっている。そのずれの許し幅
@@ -84,11 +88,18 @@ module EnrollmentTimetable
 
     # 長い科目名は下の行に折り返されるので、上の行から順につなぐ
     def name(spans, code)
+      below = intensive?(code) ? INTENSIVE_NAME_BELOW : NAME_BELOW
       lines = spans.select do |span|
-        (span.left - code.left).abs <= ALIGN && NAME_BELOW.cover?(span.top - code.top)
+        (span.left - code.left).abs <= ALIGN && below.cover?(span.top - code.top)
       end
       text = lines.sort_by(&:top).map(&:text).join
       text.empty? ? nil : text
+    end
+
+    # 「集中等」の列の講義か。列の見出しは、講義コードから始まるマスの幅の中にある
+    def intensive?(code)
+      label = all_spans.find { |span| span.text == INTENSIVE_LABEL }
+      label.present? && (code.left...(code.left + CELL_WIDTH)).cover?(label.left)
     end
 
     def credits(spans, code)
