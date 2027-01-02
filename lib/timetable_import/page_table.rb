@@ -9,9 +9,7 @@ module TimetableImport
   class PageTable
     # 見出しの言葉から、何の列かを決める
     HEADERS = { '講義コード' => /講義/, '科目番号' => /\A科目番/, '科目名' => /\A科目名/, '単位' => /\A単/,
-                '必修選択' => /必修/, '受講年次' => /\A受/, '曜日' => /\A曜/, '時限' => /\A時限/,
-                '開講区分' => /\A期間/, '備考' => /\A備考/ }.freeze
-    BREAKS = %w[曜日 時限].freeze # マスの中の改行を、区切り(/)として残す項目。「月/木」のように値が2つあることがある
+                '受講年次' => /\A受/, '備考' => /\A備考/ }.freeze
     SPACED = %w[科目名].freeze # 文字の間の空白を残す項目
 
     SNAP = 1.5 # これより近い線は、同じ線を細切れや二重に描いたものとみなす
@@ -25,8 +23,6 @@ module TimetableImport
     # 取り消し線の位置(文字の大きさに対する割合)。文字の下端から above〜below の高さにあり、文字の幅を inset 以上覆う線
     STRIKE = { above: 0.45, below: 0.1, inset: 0.05 }.freeze
     CODE = /(?<![0-9])[0-9]{9}(?![0-9])/
-    # 曜日1つ、または「3」「4-前半」のような時限1つ
-    ONE_VALUE = /\A([月火水木金土日]|\d([‐−–—ー-]?(前半|後半))?)\z/
 
     Code = Data.define(:text, :x, :y)
     # values は { 項目 => マスの文字 }。erased は、線で消されて何も残らなかった項目。
@@ -67,7 +63,7 @@ module TimetableImport
         box = box_at(row, x)
         next [name, ''] unless box
 
-        value = text(box, breaks: BREAKS.include?(name), spaces: SPACED.include?(name))
+        value = text(box, spaces: SPACED.include?(name))
         erased << name if value.empty? && inside(box).any?
         [name, value]
       end
@@ -171,11 +167,10 @@ module TimetableImport
     end
 
     # マスの中の文字を、上の行から、左から順につなぐ。前後の空白は捨てる。
-    def text(box, breaks: false, spaces: false)
+    def text(box, spaces: false)
       chars = inside(box).reject { |char| struck?(char, box) }
       chars += inside(box, @spaces) if spaces && chars.any?
-      lines = text_lines(chars).map { |line| line.map(&:text).join }
-      (breaks ? join_lines(lines) : lines.join).gsub(/\A[ 　]+|[ 　]+\z/, '')
+      text_lines(chars).flatten.map(&:text).join.gsub(/\A[ 　]+|[ 　]+\z/, '')
     end
 
     # マスの中の文字。文字の左端の少し右・下端の少し上の点が、マスの中にあるかで決める。
@@ -201,15 +196,6 @@ module TimetableImport
       inset = char.size * STRIKE[:inset]
       line.from <= char.x + inset && line.to >= char.x + char.width - inset
     end
-
-    # 折り返しただけの所(「3-」と「4前半」、「その」と「他」)はつなげ、別々の値が並ぶ所には / を入れる。
-    def join_lines(lines)
-      lines.drop(1).reduce(lines.first.to_s) do |joined, line|
-        one_value?(joined.split('/').last) && one_value?(line) ? "#{joined}/#{line}" : joined + line
-      end
-    end
-
-    def one_value?(part) = part.to_s.unicode_normalize(:nfkc).match?(ONE_VALUE)
 
     # 文字を、下端の高さで行に分け、行ごとに左から並べる。
     def text_lines(chars)

@@ -90,9 +90,6 @@
           <%# 「どの区分の科目か」を調べるためのパネルなので、区分は科目名のすぐ下の決まった場所に出す %>
           <div class="mt-1 flex flex-wrap items-center gap-1.5">
             <span class="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700" data-catalogue-category><%= category_label(@categories_by_number.fetch(course.course_number)) %></span>
-            <% if course.requirement_type == '必修' %>
-              <span class="rounded-md bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700">必修</span>
-            <% end %>
             <span class="font-mono text-[11px] text-slate-400"><%= course.course_number %></span>
             <span class="text-[11px] text-slate-500"><%= credit_label(course.credits) %></span>
           </div>

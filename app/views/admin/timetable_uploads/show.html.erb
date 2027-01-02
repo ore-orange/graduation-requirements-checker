@@ -34,14 +34,14 @@
     <%= hidden_field_tag :after_row_id, nil, data: { add_row_target: 'rowId', turbo_permanent: true } %>
     <table class="w-full table-fixed text-sm">
       <colgroup>
-        <col class="w-28"><col class="w-24"><col><col class="w-14"><col class="w-24"><col class="w-24"><col class="w-20"><col class="w-24"><col class="w-24"><col class="w-16">
+        <col class="w-28"><col class="w-24"><col><col class="w-14"><col class="w-24"><col class="w-16">
       </colgroup>
       <% with_pdf = @upload.page_count.positive? %>
       <thead class="sticky top-0 z-10 bg-slate-100 text-left text-slate-700 shadow-sm"
              <%= tag.attributes(data: { controller: 'pdf-pane', pdf_pane_page_width_value: @upload.page_width }) if with_pdf %>>
         <%= render 'pdf_pane', upload: @upload if with_pdf %>
         <tr data-pdf-pane-target="headRow">
-          <% %w[講義コード 科目番号 科目名 単位 必修選択 年次 曜日 時限 開講区分].each do |label| %><th class="px-1.5 py-2"><%= label %></th><% end %>
+          <% %w[講義コード 科目番号 科目名 単位 年次].each do |label| %><th class="px-1.5 py-2"><%= label %></th><% end %>
           <th class="px-1.5 py-2 text-center">
             <label class="flex flex-col items-center gap-0.5 text-xs font-semibold">
               <input type="checkbox" data-checks-target="all" data-action="change->checks#toggleAll" class="size-4" aria-label="全部の行を確認済みにする">
@@ -59,15 +59,7 @@
             <td class="p-1.5"><%= text_field_tag "#{key}[course_number]", row.course_number, class: field_class, 'aria-label': "#{row.name} 科目番号" %></td>
             <td class="p-1.5"><%= text_field_tag "#{key}[name]", row.name, class: field_class, 'aria-label': "#{row.name} 科目名" %></td>
             <td class="p-1.5"><%= number_field_tag "#{key}[credits]", row.credits, min: 0, max: 999, step: 1, class: field_class, 'aria-label': "#{row.name} 単位" %></td>
-            <td class="p-1.5"><%= select_tag "#{key}[requirement_type]", choice_options(TimetableImport::Values::REQUIREMENT_TYPES, row.requirement_type), class: field_class, 'aria-label': "#{row.name} 必修選択" %></td>
             <td class="p-1.5"><%= select_tag "#{key}[grade_text]", choice_options(TimetableUploadsHelper::GRADE_CHOICES, row.grade_text), class: field_class, 'aria-label': "#{row.name} 年次" %></td>
-            <td class="p-1.5"><%= render 'choice_input', name: "#{key}[weekday]", value: row.weekday,
-                                         choices: TimetableUploadsHelper::WEEKDAY_CHOICES, label: "#{row.name} 曜日",
-                                         field_class: field_class %></td>
-            <td class="p-1.5"><%= render 'choice_input', name: "#{key}[period_text]", value: row.period_text,
-                                         choices: TimetableUploadsHelper::PERIOD_CHOICES, label: "#{row.name} 時限",
-                                         field_class: field_class %></td>
-            <td class="p-1.5"><%= select_tag "#{key}[term_type]", choice_options(TimetableUploadsHelper::TERM_CHOICES, row.term_type), class: field_class, 'aria-label': "#{row.name} 開講区分" %></td>
             <td class="p-1.5 text-center">
               <%= check_box_tag "confirmed[#{row.id}]", '1', row.confirmed, class: 'mt-1.5 size-4', 'aria-label': "#{row.name} 確認済み",
                                                                  data: { checks_target: 'box', row_id: row.id, action: 'change->checks#toggle' } %>
@@ -75,7 +67,7 @@
           </tr>
           <% if row.added_by_hand %>
             <tr>
-              <td colspan="10" class="px-2 pb-2">
+              <td colspan="6" class="px-2 pb-2">
                 <div class="flex items-center gap-3 text-xs font-bold text-amber-900">
                   <span>手で追加した行 ― PDFを見ながら入力してください</span>
                   <%= button_tag 'この行を削除', type: 'submit', form: 'rows-form', name: 'destroy_row_id', value: row.id,
@@ -87,7 +79,7 @@
           <% end %>
           <% if errors || (row.review_reason.present? && !row.confirmed) %>
             <tr>
-              <td colspan="10" class="px-2 pb-2 text-xs font-bold <%= errors ? 'text-red-800' : 'text-amber-900' %>">
+              <td colspan="6" class="px-2 pb-2 text-xs font-bold <%= errors ? 'text-red-800' : 'text-amber-900' %>">
                 <% if errors %>
                   <%= errors.join(' ') %>
                 <% else %>

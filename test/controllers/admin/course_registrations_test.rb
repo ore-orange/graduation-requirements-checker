@@ -14,8 +14,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
 
   # PDFから読み取った1科目ぶんの行(TimetableImport::TimetableRows.read が返す形)。
   PARSED_ROW = { '学期' => '前期', '講義コード' => '610000071', '科目番号' => '工共100', '科目名' => '工学基礎演習',
-                 '単位' => '2', '必修選択' => '必修', '受講年次' => '1', '曜日' => '金', '時限' => '2・3',
-                 '開講区分' => '1Q', '備考' => '', '要確認' => '' }.freeze
+                 '単位' => '2', '受講年次' => '1', '備考' => '', '要確認' => '' }.freeze
 
   def post_pdf(content, **params)
     file = Tempfile.new(['timetable', '.pdf'])
@@ -47,8 +46,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
   # Importerに渡す1行。保存済みの講義を用意するのに使う。
   def offering_row(**overrides)
     { '学期' => '前期', '講義コード' => '610000071', '科目番号' => '工共100', '科目名' => '工学基礎演習',
-      '単位' => '2', '必修選択' => '必修', '受講年次' => '1', '曜日' => '金', '時限' => '2・3',
-      '開講区分' => '1Q', '要確認' => '' }
+      '単位' => '2', '受講年次' => '1', '要確認' => '' }
       .merge(overrides.transform_keys { |key| ROW_LABELS.fetch(key) })
   end
 
@@ -74,16 +72,14 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
                                      source_filename: 'big.pdf')
     count.times do |index|
       upload.rows.create!(position: index, lecture_code: format('%09d', index), course_number: "工共#{100 + index}",
-                          name: "科目#{index + 1}", credits: '2', requirement_type: '必修', grade_text: '1',
-                          weekday: '月', period_text: '1', term_type: '半年')
+                          name: "科目#{index + 1}", credits: '2', grade_text: '1')
     end
     upload
   end
 
   test 'tab is shown in the navigation and lists registered offerings' do
     import_rows([{ '学期' => '前期', '講義コード' => '1', '科目番号' => '工共100', '科目名' => '工学基礎演習',
-                   '単位' => '2', '必修選択' => '必修', '受講年次' => '1', '曜日' => '金', '時限' => '2・3',
-                   '開講区分' => '1Q', '要確認' => '' }])
+                   '単位' => '2', '受講年次' => '1', '要確認' => '' }])
 
     get admin_course_registrations_path, env: ENV_LOCAL
 
@@ -107,7 +103,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     assert_redirected_to admin_timetable_upload_path(upload)
     assert_equal '前期', upload.semester
     row = upload.rows.first
-    assert_equal ['工学基礎演習', '必修', '2・3', false], [row.name, row.requirement_type, row.period_text, row.confirmed]
+    assert_equal ['工学基礎演習', '1', false], [row.name, row.grade_text, row.confirmed]
   end
 
   test 'page images are served for the pages that exist only' do
@@ -355,38 +351,23 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     assert_match 'PDFを読み取れませんでした', flash[:alert]
   end
 
-  test 'fixed-value fields are selects, the period is free input, and the page has one save button in the footer' do
+  test 'the grade is a select, dropped fields are not shown, and the page has one save button in the footer' do
     upload = create_upload
     row = upload.rows.first
 
     get admin_timetable_upload_path(upload), env: ENV_LOCAL
 
-    %w[requirement_type grade_text term_type].each do |field|
-      assert_select "select[name='rows[#{row.id}][#{field}]']"
+    assert_select "select[name='rows[#{row.id}][grade_text]']"
+    %w[requirement_type weekday period_text term_type].each do |field|
+      assert_select "[name='rows[#{row.id}][#{field}]']", 0
     end
-    %w[weekday period_text].each do |field|
-      assert_select "[data-controller=combobox] input[name='rows[#{row.id}][#{field}]']"
-    end
-    assert_select '[data-controller=combobox] li[data-value="3・4・5"]'
+    %w[必修選択 曜日 時限 開講区分].each { |label| assert_select 'th', text: label, count: 0 }
     assert_select "input[type=number][name='rows[#{row.id}][credits]']"
     assert_select 'button', text: '保存する', count: 1
     assert_select 'input[type=submit][value=更新]', 0
     assert_select 'thead.sticky'
     assert_select 'form#rows-form'
     assert_select 'p', text: /必ず、PDFと見比べて内容を確認してください/
-  end
-
-  test 'every term type the reader accepts can be chosen, so a 3Q row is not shown as outside the choices' do
-    upload_pdf(rows: [PARSED_ROW.merge('開講区分' => '3Q')])
-    row = TimetableUpload.order(:id).last.rows.first
-
-    get admin_timetable_upload_path(TimetableUpload.order(:id).last), env: ENV_LOCAL
-
-    select = "select[name='rows[#{row.id}][term_type]']"
-    assert_select "#{select} option", text: '3Q'
-    assert_select "#{select} option[selected]", text: '3Q'
-    assert_select "#{select} option", text: /選択肢にありません/, count: 0
-    TimetableImport::TimetableRows::TERM_TYPES.each { |term| assert_select "#{select} option", text: term }
   end
 
   test 'cannot commit until every row is confirmed' do
@@ -406,9 +387,9 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     upload = create_upload
     row = upload.rows.first
 
-    update_rows(upload, changes: { row => { 'weekday' => '月' } }, confirmed: [row])
+    update_rows(upload, changes: { row => { 'grade_text' => '2' } }, confirmed: [row])
     assert_predicate row.reload, :confirmed
-    assert_equal '月', row.weekday
+    assert_equal '2', row.grade_text
     follow_redirect!
 
     get admin_timetable_upload_path(upload), env: ENV_LOCAL
@@ -419,7 +400,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     end
     assert_redirected_to admin_course_registrations_path
     assert_equal '保存しました。講義の新規1件・更新0件・変更なし0件。', flash[:notice]
-    assert_equal '月', Course.find_by!(lecture_code: '610000071').weekday
+    assert_equal [2], Course.find_by!(lecture_code: '610000071').grade_years
     assert_not TimetableUpload.exists?(upload.id)
   end
 
@@ -437,28 +418,15 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     upload = create_upload
     row = upload.rows.first
 
-    update_rows(upload, changes: { row => { 'period_text' => '4(・5)' } }, confirmed: [row])
+    update_rows(upload, changes: { row => { 'grade_text' => '1(・2)' } }, confirmed: [row])
 
     assert_not row.reload.confirmed
-    assert_equal '4(・5)', row.period_text
+    assert_equal '1(・2)', row.grade_text
     follow_redirect!
     assert_select '[role=alert][data-controller=toast]', text: /確認済みにできない行が1行/
     assert_select '[role=alert][data-toast-auto-dismiss-value]', 0
     assert_select "tbody#row-#{row.id}.bg-red-50"
-    assert_select "tbody#row-#{row.id} td", text: /時限は「2」「3・4」/
-  end
-
-  test 'the period can be set freely, including a run of three that is not among the suggestions' do
-    upload = create_upload
-    row = upload.rows.first
-
-    update_rows(upload, changes: { row => { 'period_text' => '３・４・５' } }, confirmed: [row])
-
-    assert_equal '3・4・5', row.reload.period_text
-    assert_predicate row, :confirmed
-
-    post commit_admin_timetable_upload_path(upload), env: ENV_LOCAL
-    assert_equal '3・4・5', Course.find_by!(lecture_code: '610000071').periods
+    assert_select "tbody#row-#{row.id} td", text: /受講年次は「2・3」/
   end
 
   test 'a course number typed in full width is saved in half width' do
@@ -488,11 +456,11 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     row = upload.rows.first
 
     get admin_timetable_upload_path(upload), env: ENV_LOCAL # 取り込み直後の知らせを流しておく
-    update_rows(upload, changes: { row => { 'weekday' => '月' } }, confirmed: [row])
+    update_rows(upload, changes: { row => { 'grade_text' => '2' } }, confirmed: [row])
     follow_redirect!
 
     assert_select '[role=status]', 0
-    assert_equal '月', row.reload.weekday
+    assert_equal '2', row.reload.grade_text
     assert_predicate row, :confirmed
   end
 
@@ -506,7 +474,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
   test 'confirm all covers every row but skips rows flagged for review' do
     upload = create_large_upload
     flagged = upload.rows.find_by!(position: 34)
-    flagged.update!(review_reason: '時限が不明')
+    flagged.update!(review_reason: '受講年次が不明')
 
     update_rows(upload, operation: 'confirm_all')
 
@@ -611,8 +579,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     assert_select "tbody#row-#{added.id} td", text: /科目名が空です/
 
     filled = { 'lecture_code' => '610000099', 'course_number' => '工共199', 'name' => '読み落とした科目',
-               'credits' => '2', 'requirement_type' => '選択', 'grade_text' => '2', 'weekday' => '木',
-               'period_text' => '3・4・5', 'term_type' => '半年' }
+               'credits' => '2', 'grade_text' => '2' }
     update_rows(upload, changes: { added => filled, parsed => {} }, confirmed: [added, parsed])
     assert_predicate added.reload, :confirmed
 
@@ -620,7 +587,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
       post commit_admin_timetable_upload_path(upload), env: ENV_LOCAL
     end
     course = Course.find_by!(lecture_code: '610000099')
-    assert_equal ['3・4・5', '木', '読み落とした科目'], [course.periods, course.weekday, course.name]
+    assert_equal [[2], '読み落とした科目'], [course.grade_years, course.name]
   end
 
   test 'a row id from another upload is not deleted' do
@@ -648,7 +615,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
   test 'saved offerings list is paginated at the bottom only' do
     rows = Array.new(35) do |index|
       { '学期' => '前期', '講義コード' => format('%09d', index), '科目番号' => "工共#{index}", '科目名' => "科目#{index}",
-        '単位' => '2', '必修選択' => '必修', '受講年次' => '1', '曜日' => '月', '時限' => '1', '開講区分' => '半年',
+        '単位' => '2', '受講年次' => '1',
         '要確認' => '' }
     end
     import_rows(rows)
@@ -663,7 +630,7 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
   test 'a row that cannot be confirmed is shown in red with the reason' do
     upload = create_large_upload
     broken = upload.rows.find_by!(position: 2)
-    broken.update!(period_text: '4(・5)')
+    broken.update!(grade_text: '1(・2)')
 
     update_rows(upload, changes: { broken => {} }, confirmed: [broken])
 
@@ -675,10 +642,10 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
   end
 
   test 'many rows that cannot be confirmed are all shown in red, without overflowing the session cookie' do
-    # 共通教育の配当表で全部の行にチェックを入れると、曜日・時限を直す行が100行を超える
+    # 共通教育の配当表で全部の行にチェックを入れると、直す行が100行を超えることがある
     upload = create_large_upload(120)
     rows = upload.rows.to_a
-    rows.each { it.update!(period_text: '4(・5)') }
+    rows.each { it.update!(grade_text: '1(・2)') }
 
     update_rows(upload, changes: rows.index_with({}), confirmed: rows)
     follow_redirect!
@@ -686,16 +653,16 @@ class CourseRegistrationsTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select '[role=alert]', text: /確認済みにできない行が120行あります/
     assert_select 'tbody[data-error-row].bg-red-50', 120
-    assert_select 'tbody[data-error-row] td', text: /時限は/, minimum: 1
+    assert_select 'tbody[data-error-row] td', text: /受講年次は/, minimum: 1
   end
 
   test 'a row that was fixed before the screen is shown again is not red' do
     upload = create_large_upload(3)
     broken = upload.rows.find_by!(position: 1)
-    broken.update!(period_text: '4(・5)')
+    broken.update!(grade_text: '1(・2)')
 
     update_rows(upload, changes: { broken => {} }, confirmed: [broken])
-    broken.update!(period_text: '4・5')
+    broken.update!(grade_text: '1・2')
     follow_redirect!
 
     assert_select 'tbody[data-error-row]', 0

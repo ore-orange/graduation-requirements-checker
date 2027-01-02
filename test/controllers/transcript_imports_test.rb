@@ -99,14 +99,14 @@ class TranscriptImportsTest < ActionDispatch::IntegrationTest
 
   test 'lets the student choose among lectures of the same number in the term' do
     another = @algorithms.dup
-    another.update!(lecture_code: '610099001', weekday: '火', periods: '2')
+    another.update!(lecture_code: '610099001')
     post_pdf
 
     assert_select 'li[data-status=ambiguous]', count: 1 do
       assert_select 'p', text: '候補が複数あります。科目を選んでください。'
       assert_select 'select[aria-label=登録する科目] option', count: 3
       assert_select 'option[value=?][data-credits=?]', another.id.to_s, '2',
-                    text: '知能203 アルゴリズムとデータ構造（火2・610099001）'
+                    text: '知能203 アルゴリズムとデータ構造（610099001）'
     end
   end
 
